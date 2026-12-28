@@ -1,0 +1,15 @@
+.gradle/
+build/
+.idea/
+*.iml
+.kotlin/
+local.properties
+captures/
+
+# Dados da família: nunca vão para o repositório (ele é público).
+app/src/main/assets/privado/
+
+# Assinatura do APK
+*.jks
+*.keystore
+assinatura.properties
