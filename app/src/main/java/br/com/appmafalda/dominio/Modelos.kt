@@ -1,5 +1,7 @@
 package br.com.appmafalda.dominio
 
+import kotlinx.serialization.Serializable
+
 /** De onde vem a imagem de um cartão. */
 sealed interface Figura {
     /** Figura que acompanha o app, em assets/figuras/<nome>.webp */
@@ -77,9 +79,38 @@ sealed interface Exercicio {
         val instrucao: String,
         val figura: Figura?,
         val partes: List<String>,
+        /** As partes fora de ordem e, no nível difícil, palavras que sobram. */
         val embaralhadas: List<String>,
-        val separador: String,
         val falaFinal: Fala,
+        /** A situação que pede a frase. Com ela, a frase não é falada antes: é preciso pensar na resposta. */
+        val pista: String? = null,
+        /** A frase inteira, com pontuação, para ler e falar no fim. */
+        val texto: String? = null,
+        /** Outros jeitos certos de dizer com as mesmas palavras ("Por favor, me ajuda"). */
+        val outrasOrdens: List<OutraOrdem> = emptyList(),
+    ) : Exercicio {
+        private val aceitas get() = listOf(partes) + outrasOrdens.map { it.partes }
+
+        /** A [peca] pode vir depois das que já foram colocadas? */
+        fun cabe(montadas: List<String>, peca: String): Boolean {
+            val tentativa = (montadas + peca).map(String::lowercase)
+            return aceitas.any { ordem -> ordem.take(tentativa.size).map(String::lowercase) == tentativa }
+        }
+
+        /** O texto da ordem que ela escolheu, com a pontuação certa. */
+        fun textoDe(montadas: List<String>): String? {
+            val feita = montadas.map(String::lowercase)
+            return outrasOrdens.find { it.partes.map(String::lowercase) == feita }?.texto ?: texto
+        }
+    }
+
+    /** Falar uma frase a partir da situação ("Você está com sede. O que você pede?"), com ajuda crescente. */
+    data class Dizer(
+        override val chave: String,
+        val situacao: String,
+        val texto: String,
+        val comeco: String,
+        val figura: Figura?,
     ) : Exercicio
 
     /** Escrever a letra com o dedo ou a caneta, por cima do modelo. */
@@ -92,7 +123,22 @@ sealed interface Exercicio {
     data class Repetir(override val chave: String, val texto: String, val figura: Figura?) : Exercicio
 }
 
-data class Frase(val id: String, val texto: String, val figura: String, val lacuna: String, val errada: List<String>)
+data class OutraOrdem(val partes: List<String>, val texto: String)
+
+@Serializable
+data class Frase(
+    val id: String,
+    val texto: String,
+    val figura: String,
+    /** Um momento da vida em que se fala essa frase, sem entregar a resposta. */
+    val situacao: String,
+    val lacuna: String,
+    /** Palavras que não servem nessa situação. */
+    val errada: List<String>,
+    val outrasOrdens: List<String> = emptyList(),
+)
+
+@Serializable
 data class Conversa(val id: String, val pergunta: String, val resposta: String, val erradas: List<String>)
 data class Ditado(val id: String, val comeco: String, val fim: String, val erradas: List<String>)
 data class Sequencia(val id: String, val titulo: String, val itens: List<String>)

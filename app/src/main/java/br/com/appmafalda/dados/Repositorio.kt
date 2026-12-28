@@ -6,6 +6,8 @@ import android.graphics.ImageDecoder
 import android.net.Uri
 import android.util.AtomicFile
 import android.util.Log
+import br.com.appmafalda.conteudo.Extra
+import br.com.appmafalda.conteudo.FrasesDaFamilia
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.Serializable
@@ -71,6 +73,20 @@ class Repositorio(private val contexto: Context) {
             p.copy(foto = p.foto?.let(::copiarPrivado), gravacao = p.gravacao?.let(::copiarPrivado))
         }
         return Dados(nome = inicial.nome, pessoas = pessoas).also { if (it != Dados()) gravar(it) }
+    }
+
+    /**
+     * Treinos que a família escreveu. Lidos do APK a cada abertura, e não só na primeira,
+     * para que uma atualização do app traga as frases novas.
+     */
+    fun treinosDaFamilia(): List<Extra> = try {
+        FrasesDaFamilia.ler(contexto.assets.open("privado/frases.json").use { it.readBytes().decodeToString() })
+    } catch (e: java.io.FileNotFoundException) {
+        emptyList()
+    } catch (e: kotlinx.serialization.SerializationException) {
+        // Um erro de digitação no arquivo não pode impedir o treino.
+        Log.e("Mafalda", "frases.json com defeito", e)
+        emptyList()
     }
 
     private fun copiarPrivado(nome: String): String {

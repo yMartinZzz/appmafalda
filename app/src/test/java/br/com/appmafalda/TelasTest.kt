@@ -6,6 +6,9 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -15,14 +18,16 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
-import br.com.appmafalda.conteudo.Trilha
+import androidx.compose.ui.unit.dp
 import br.com.appmafalda.dados.Dados
 import br.com.appmafalda.dados.Pessoa
 import br.com.appmafalda.dados.Repositorio
 import br.com.appmafalda.dados.Sessao
+import br.com.appmafalda.dominio.Conteudo
 import br.com.appmafalda.dominio.Exercicio
 import br.com.appmafalda.dominio.Fala
 import br.com.appmafalda.dominio.Memoria
+import br.com.appmafalda.dominio.Resultado
 import br.com.appmafalda.som.Efeito
 import br.com.appmafalda.som.EstadoDaVoz
 import br.com.appmafalda.som.Falante
@@ -108,20 +113,34 @@ abstract class TelaTestBase {
                 tela.onNodeWithTag("certa").performClick()
                 tela.onNodeWithTag("continuar").performClick()
             }
-            is Exercicio.Nomear -> {
+            is Exercicio.Nomear, is Exercicio.Dizer -> {
                 tela.onNodeWithTag("falei").performClick()
                 tela.onNodeWithTag("sim").performClick()
             }
             is Exercicio.Ordenar -> {
+                conferirQueCabe()
                 e.partes.forEachIndexed { i, p ->
                     val jaUsadas = e.partes.take(i).count { it == p }
                     tela.onAllNodesWithTag("peca:$p")[jaUsadas].performClick()
+                    // As peças colocadas alargam a linha de cima: o resto precisa continuar visível.
+                    conferirQueCabe()
                 }
                 tela.onNodeWithTag("continuar").performClick()
             }
             else -> tela.onNodeWithTag("continuar").performClick()
         }
         tela.waitForIdle()
+    }
+
+    /** Nenhuma peça pode ficar cortada, espremida ou cair embaixo do botão de ajuda. */
+    private fun conferirQueCabe() {
+        val area = tela.onNodeWithTag("atividade").fetchSemanticsNode().boundsInRoot
+        val inteira = with(tela.density) { 105.dp.toPx() }
+        tela.onAllNodes(SemanticsMatcher("peça") { n -> n.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("peca:") == true })
+            .fetchSemanticsNodes().forEach { n ->
+                val b = n.boundsInRoot
+                assertTrue("${app.treino!!.atual}: $b fora de $area", b.height >= inteira && b.bottom <= area.bottom + 1 && b.right <= area.right + 1)
+            }
     }
 
     protected fun terminarTreino(maximo: Int = 40) {
@@ -144,11 +163,11 @@ class PrimeirosTreinosTest : TelaTestBase() {
         foto("01-inicio")
         tela.onNodeWithText("Treinar").performClick()
         var i = 0
-        while (app.tela == Tela.Treino) { foto("02-letras-%02d".format(i++)); resolver() }
+        while (app.tela == Tela.Treino) { foto("02-frases-%02d".format(i++)); resolver() }
         tela.mainClock.advanceTimeBy(1_500)
         foto("03-fim")
-        assertEquals(setOf("vogais-1"), repo.dados.value.licoesFeitas)
-        assertEquals(1, repo.dados.value.memorias.getValue("l:A").forca)
+        assertEquals(setOf("dia-1"), repo.dados.value.licoesFeitas)
+        assertEquals(1, repo.dados.value.memorias.getValue("f:quero-cafe").forca)
         tela.onNodeWithText("Ver a fazenda").performClick()
         foto("04-fazenda-1")
     }
@@ -156,7 +175,7 @@ class PrimeirosTreinosTest : TelaTestBase() {
     @Test
     fun `treino de palavras com erro e com ajuda`() {
         abrir()
-        app.comecar(Trilha.licoes.first { it.id == "bichos-1" })
+        app.comecar(app.trilha.licoes.first { it.id == "bichos-1" })
         tela.waitForIdle()
         var i = 0
         var errou = false
@@ -186,17 +205,33 @@ class TrilhaInteiraTest : TelaTestBase() {
     fun `toda a trilha pode ser concluida`() {
         comFamilia()
         abrir()
-        Trilha.licoes.forEach { l ->
+        app.trilha.licoes.forEach { l ->
             app.comecar(l)
             tela.waitForIdle()
             assertEquals(l.id, Tela.Treino, app.tela)
             terminarTreino()
             assertTrue(l.id, app.tela is Tela.Fim)
         }
-        assertEquals(Trilha.licoes.map { it.id }.toSet(), repo.dados.value.licoesFeitas)
+        assertEquals(app.trilha.licoes.map { it.id }.toSet(), repo.dados.value.licoesFeitas)
         assertEquals("relembrar", app.sugestao(repo.dados.value).id)
         app.ir(Tela.Fazenda)
         foto("08-fazenda-cheia")
+    }
+}
+
+/** Com a letra maior e as frases já firmes (mais palavras sobrando), nada pode sair da tela. */
+class LetraMaiorTest : TelaTestBase() {
+    @Test
+    fun `toda frase cabe com a letra maior ainda`() {
+        val comFrases = app.trilha.licoes.filter { it.conteudo is Conteudo.Frases }
+        val chaves = comFrases.flatMap { l -> (l.conteudo as Conteudo.Frases).frases.map { "f:${it.id}" } }
+        repo.mudar { d -> d.copy(ajustes = d.ajustes.copy(escala = 1.12f), memorias = chaves.associateWith { Memoria(4) }) }
+        abrir()
+        comFrases.forEach { l ->
+            app.comecar(l)
+            tela.waitForIdle()
+            terminarTreino()
+        }
     }
 }
 
@@ -206,8 +241,8 @@ class TiposDeExercicioTest : TelaTestBase() {
         comFamilia()
         abrir()
         val vistos = mutableSetOf<String>()
-        listOf("familia-1", "letras1-1", "comida-1", "juntos-dias", "juntos-alfabeto", "silabas-4", "frases1-1", "ditados-1", "conversas-1", "frases2-3").forEach { id ->
-            app.comecar(Trilha.licoes.first { it.id == id })
+        listOf("familia-1", "letras1-1", "comida-1", "juntos-dias", "juntos-alfabeto", "silabas-4", "dia-3", "ditados-1", "conversas-1", "gente-1").forEach { id ->
+            app.comecar(app.trilha.licoes.first { it.id == id })
             tela.waitForIdle()
             while (app.tela == Tela.Treino) {
                 val tipo = "$id-${app.treino!!.atual!!::class.simpleName}"
@@ -221,7 +256,7 @@ class TiposDeExercicioTest : TelaTestBase() {
     fun `quatro opcoes e palavras firmes`() {
         repo.mudar { d -> d.copy(memorias = listOf("p:gato", "p:vaca", "p:cavalo").associateWith { Memoria(5) }) }
         abrir()
-        app.comecar(Trilha.licoes.first { it.id == "bichos-1" })
+        app.comecar(app.trilha.licoes.first { it.id == "bichos-1" })
         tela.waitForIdle()
         foto("11-quatro-figuras")
         repeat(3) { resolver() }
@@ -235,8 +270,8 @@ class NavegacaoTest : TelaTestBase() {
         comFamilia()
         repo.mudar { d ->
             d.copy(
-                licoesFeitas = setOf("vogais-1", "vogais-2", "vogais-3", "bichos-1"),
-                memorias = mapOf("p:gato" to Memoria(4, 5, 5, 99_999), "p:vaca" to Memoria(1, 4, 1, 99_999)),
+                licoesFeitas = setOf("vogais-1", "dia-1", "dia-2", "bichos-1"),
+                memorias = mapOf("p:gato" to Memoria(4, 5, 5, 99_999), "p:vaca" to Memoria(1, 4, 1, 99_999), "f:bom-dia" to Memoria(5, 6, 5, 99_999), "l:A" to Memoria(1, 3, 1, 0)),
                 sessoes = List(4) { Sessao(dia - it, "bichos-1", 300, 3, 4) },
             )
         }
@@ -264,7 +299,7 @@ class NavegacaoTest : TelaTestBase() {
         abrir()
         foto("30-zoom-inicio")
         app.ir(Tela.Falar); tela.waitForIdle(); foto("31-zoom-falar")
-        app.comecar(Trilha.licoes.first { it.id == "casa-3" }); tela.waitForIdle(); foto("32-zoom-apresentar")
+        app.comecar(app.trilha.licoes.first { it.id == "casa-3" }); tela.waitForIdle(); foto("32-zoom-apresentar")
     }
 
     @Test
@@ -284,7 +319,7 @@ class NavegacaoTest : TelaTestBase() {
     @Test
     fun `parar no meio guarda o que foi treinado`() {
         abrir()
-        app.comecar(Trilha.licoes.first { it.id == "vogais-1" })
+        app.comecar(app.trilha.licoes.first { it.id == "dia-1" })
         tela.waitForIdle()
         while (app.treino!!.resultados.isEmpty()) resolver()
         tela.onNodeWithText("Parar").performClick()
@@ -307,10 +342,63 @@ class NavegacaoTest : TelaTestBase() {
 
     @Test
     fun `uma vez por dia relembra antes de seguir`() {
-        val chaves = listOf("p:gato", "p:vaca", "p:cavalo", "l:A")
-        repo.mudar { d -> d.copy(memorias = chaves.associateWith { Memoria(1, proximoDia = dia) }) }
+        val chaves = listOf("p:gato", "p:vaca", "p:cavalo", "f:bom-dia")
+        repo.mudar { d -> d.copy(licoesFeitas = setOf("dia-1"), memorias = chaves.associateWith { Memoria(1, proximoDia = dia) }) }
         assertEquals("relembrar", app.sugestao(repo.dados.value).id)
         repo.mudar { d -> d.copy(sessoes = listOf(Sessao(dia, "relembrar", 60, 1, 1))) }
-        assertEquals("vogais-1", app.sugestao(repo.dados.value).id)
+        assertEquals("dia-2", app.sugestao(repo.dados.value).id)
+    }
+
+    /** O tablet dela já tem a versão 1.0: a atualização precisa abrir nas frases sem perder nada. */
+    @Test
+    fun `quem vem da versao antiga cai direto nas frases e nao reve vogais`() {
+        File(ApplicationProvider.getApplicationContext<Application>().filesDir, "dados.json").writeText(
+            """{"versao":1,"nome":"Maria","pessoas":[{"id":"1","nome":"João"}],"licoesFeitas":["vogais-1","vogais-2","bichos-1","frases1-1"],
+               "memorias":{"l:A":{"forca":1,"treinos":2},"l:E":{"forca":1},"p:gato":{"forca":1},"p:vaca":{"forca":1},"p:cavalo":{"forca":1},"f:quero-agua":{"forca":2}},
+               "sessoes":[{"dia":19999,"licao":"vogais-1","segundos":200,"sozinha":3,"total":3}]}""",
+        )
+        repo = Repositorio(ApplicationProvider.getApplicationContext())
+        app = EstadoDoApp(repo, voz, hoje = { dia }, relogio = { 0 }, sorteio = Random(7))
+        val d = repo.dados.value
+        assertEquals("João", d.pessoas.single().nome)
+        assertEquals("dia-1", app.sugestao(d).id)
+        abrir()
+        app.comecar(app.sugestao(d))
+        tela.waitForIdle()
+        terminarTreino()
+        val relembrar = app.sugestao(repo.dados.value)
+        assertEquals("relembrar", relembrar.id)
+        app.comecar(relembrar)
+        assertTrue(app.treino!!.fila.none { it.chave.startsWith("l:") })
+        assertEquals("f:quero-agua", app.treino!!.fila.first().chave)
+        assertEquals(2, repo.dados.value.sessoes.size)
+    }
+
+    @Test
+    fun `qualquer assunto pode ser comecado, em ordem dentro dele`() {
+        val d = repo.dados.value
+        val livres = app.trilha.licoes.filter { app.liberada(it, d) }.map { it.id }
+        assertTrue(livres.containsAll(listOf("dia-1", "gente-1", "bichos-1")))
+        assertTrue("dia-2" !in livres)
+    }
+
+    @Test
+    fun `montar resposta com engano e com ajuda`() {
+        abrir()
+        app.comecar(app.trilha.licoes.first { it.id == "dia-3" })
+        tela.waitForIdle()
+        while ((app.treino!!.atual as? Exercicio.Ordenar)?.pista == null) resolver()
+        tela.mainClock.advanceTimeBy(600)
+        val e = app.treino!!.atual as Exercicio.Ordenar
+        assertEquals(Fala.Texto(e.pista!!), voz.ditas.last())
+        val sobra = e.embaralhadas.first { it !in e.partes }
+        tela.onNodeWithTag("peca:$sobra").performClick()
+        assertEquals("o primeiro engano repete a situação", Fala.Texto(e.pista!!), voz.ditas.last())
+        foto("12-resposta-engano")
+        tela.mainClock.advanceTimeBy(1_000)
+        tela.onNodeWithTag("ajuda").performClick()
+        assertEquals("a ajuda fala a frase", Fala.Texto(e.texto!!), voz.ditas.last())
+        resolver()
+        assertEquals(Resultado.COM_AJUDA, app.treino!!.resultados[e.chave])
     }
 }

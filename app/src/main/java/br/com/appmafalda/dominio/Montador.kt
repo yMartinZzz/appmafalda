@@ -1,6 +1,7 @@
 package br.com.appmafalda.dominio
 
 import br.com.appmafalda.conteudo.Letras
+import br.com.appmafalda.conteudo.Trilha
 import br.com.appmafalda.conteudo.Vocabulario
 import br.com.appmafalda.dominio.Exercicio.Escolha
 import kotlin.random.Random
@@ -8,10 +9,12 @@ import kotlin.random.Random
 /**
  * Monta a sequência de exercícios de um treino.
  *
+ * Ordem de cada frase: ouvir e repetir -> montar ouvindo -> montar a resposta para uma situação -> falar.
  * Ordem de cada palavra: conhecer -> entender (ouvir e tocar) -> ler -> falar.
  * Quanto mais firme a palavra, mais opções aparecem e mais parecidas elas são.
  */
 class Montador(
+    private val trilha: Trilha,
     /** Pessoas da família que já têm foto. */
     private val familia: List<Item>,
     private val forca: (String) -> Int,
@@ -20,8 +23,9 @@ class Montador(
 ) {
     fun item(chave: String): Item? = Vocabulario.porChave(chave) ?: familia.find { it.chave == chave }
 
+    /** O que pode voltar em "Relembrar". Letras soltas ficam de fora: só aparecem se ela escolher o treino. */
     fun conhece(chave: String): Boolean =
-        if (chave.startsWith("l:")) chave.removePrefix("l:") in Letras.treinadas else item(chave) != null
+        item(chave) != null || trilha.frase(chave) != null || trilha.conversa(chave) != null || trilha.ditado(chave) != null
 
     fun montar(conteudo: Conteudo): List<Exercicio> = when (conteudo) {
         is Conteudo.Letras -> letras(conteudo.letras)
@@ -29,7 +33,7 @@ class Montador(
         is Conteudo.Silabas -> silabas(conteudo.ids.map(Vocabulario::porId))
         is Conteudo.Juntos -> conteudo.sequencias.flatMap(::juntos)
         is Conteudo.Frases -> frases(conteudo.frases)
-        is Conteudo.Conversas -> conteudo.conversas.flatMap(::conversa)
+        is Conteudo.Conversas -> conversas(conteudo.conversas)
         is Conteudo.Ditados -> conteudo.ditados.flatMap(::ditado)
         Conteudo.Familia -> familia()
         is Conteudo.Revisao -> revisao(conteudo.chaves)
@@ -98,37 +102,65 @@ class Montador(
 
     private fun frases(frases: List<Frase>): List<Exercicio> = buildList {
         frases.forEach { f ->
-            val chave = "f:${f.id}"
-            val figura = Figura.Desenho(f.figura)
-            add(Exercicio.Repetir(chave, f.texto, figura))
-            add(
-                escolhaDeTexto(
-                    chave = chave,
-                    instrucao = "Complete a frase",
-                    falas = listOf(Fala.Texto(f.texto.substringBefore(f.lacuna).trim())),
-                    estimulo = Estimulo(f.texto.replaceFirst(f.lacuna, "____"), figura),
-                    certa = f.lacuna,
-                    erradas = f.errada,
-                    falaCerta = listOf(Fala.Texto(f.texto)),
-                ),
-            )
+            if (forca(f.chave) == 0) {
+                add(Exercicio.Repetir(f.chave, f.texto, Figura.Desenho(f.figura)))
+                add(montarOuvindo(f))
+            } else {
+                add(completar(f))
+            }
         }
-        frases.shuffled(sorteio).forEach { add(ordenarFrase(it)) }
-        frases.shuffled(sorteio).forEach { add(Exercicio.Repetir("f:${it.id}", it.texto, Figura.Desenho(it.figura))) }
+        frases.shuffled(sorteio).forEach { add(montarResposta(it)) }
+        frases.shuffled(sorteio).forEach { add(dizer(it)) }
     }
 
-    private fun conversa(c: Conversa): List<Exercicio> = listOf(
-        escolhaDeTexto(
-            chave = "c:${c.id}",
-            instrucao = "O que você responde?",
-            falas = listOf(Fala.Texto(c.pergunta)),
-            estimulo = Estimulo(texto = c.pergunta),
-            certa = c.resposta,
-            erradas = c.erradas,
-            falaCerta = listOf(Fala.Texto(c.resposta)),
-        ),
-        Exercicio.Repetir("c:${c.id}", c.resposta, null),
+    private val Frase.chave get() = "f:$id"
+
+    private fun completar(f: Frase): Escolha = escolhaDeTexto(
+        chave = f.chave,
+        instrucao = "Complete a frase",
+        falas = listOf(Fala.Texto(f.situacao)),
+        estimulo = Estimulo(f.texto.replaceFirst(f.lacuna, "____"), Figura.Desenho(f.figura)),
+        certa = f.lacuna,
+        erradas = f.errada,
+        falaCerta = listOf(Fala.Texto(f.texto)),
     )
+
+    private fun montarOuvindo(f: Frase): Exercicio.Ordenar {
+        val partes = pedacos(f.texto)
+        return Exercicio.Ordenar(
+            f.chave, "Monte a frase", Figura.Desenho(f.figura), partes, embaralhar(partes), Fala.Texto(f.texto),
+            texto = f.texto, outrasOrdens = f.outrasOrdens.map { OutraOrdem(pedacos(it), it) },
+        )
+    }
+
+    /** Sem ouvir a frase antes e com palavras que sobram: é preciso entender a situação e construir a resposta. */
+    private fun montarResposta(f: Frase): Exercicio.Ordenar {
+        val base = montarOuvindo(f)
+        val sobras = f.errada.shuffled(sorteio).take(if (forca(f.chave) >= 2) 2 else 1)
+        return base.copy(pista = f.situacao, embaralhadas = embaralhar(base.partes + sobras))
+    }
+
+    private fun dizer(f: Frase) = Exercicio.Dizer(f.chave, f.situacao, f.texto, comecoDaFrase(f.texto), Figura.Desenho(f.figura))
+
+    private fun conversas(conversas: List<Conversa>): List<Exercicio> = buildList {
+        conversas.forEach {
+            add(responder(it))
+            add(Exercicio.Repetir("c:${it.id}", it.resposta, null))
+        }
+        conversas.shuffled(sorteio).forEach { add(dizer(it)) }
+    }
+
+    private fun responder(c: Conversa): Escolha = escolhaDeTexto(
+        chave = "c:${c.id}",
+        instrucao = "O que você responde?",
+        falas = listOf(Fala.Texto(c.pergunta)),
+        estimulo = Estimulo(texto = c.pergunta),
+        certa = c.resposta,
+        erradas = c.erradas,
+        falaCerta = listOf(Fala.Texto(c.resposta)),
+    )
+
+    private fun dizer(c: Conversa) = Exercicio.Dizer("c:${c.id}", c.pergunta, c.resposta, comecoDaFrase(c.resposta), null)
 
     private fun ditado(d: Ditado): List<Exercicio> {
         val inteiro = "${d.comeco} ${d.fim}"
@@ -148,17 +180,23 @@ class Montador(
 
     private fun revisao(chaves: List<String>): List<Exercicio> = buildList {
         val validas = chaves.filter(::conhece)
-        validas.forEach { chave ->
-            val item = item(chave)
-            add(if (item != null) ouvirETocar(item) else ouvirLetra(chave.removePrefix("l:")))
-        }
-        validas.shuffled(sorteio).forEach { chave ->
-            val item = item(chave)
-            add(if (item != null) Exercicio.Nomear(chave, item) else letraInicial(Letras.exemplo(chave.removePrefix("l:")), chave))
-        }
+        validas.forEach { add(relembrar(it)) }
+        validas.shuffled(sorteio).forEach { add(relembrarFalando(it)) }
         validas.mapNotNull(::item).filter { it.silabas.size in 2..3 && forca(it.chave) >= 2 && it.categoria != Categoria.FAMILIA }
             .take(2).forEach { add(ordenarSilabas(it)) }
     }
+
+    private fun relembrar(chave: String): Exercicio =
+        item(chave)?.let(::ouvirETocar)
+            ?: trilha.frase(chave)?.let(::montarResposta)
+            ?: trilha.conversa(chave)?.let(::responder)
+            ?: ditado(trilha.ditado(chave)!!).first()
+
+    private fun relembrarFalando(chave: String): Exercicio =
+        item(chave)?.let { Exercicio.Nomear(chave, it) }
+            ?: trilha.frase(chave)?.let(::dizer)
+            ?: trilha.conversa(chave)?.let(::dizer)
+            ?: ditado(trilha.ditado(chave)!!).last()
 
     // ---- exercícios ----
 
@@ -218,23 +256,12 @@ class Montador(
 
     private fun ordenarSilabas(item: Item): Exercicio =
         if (item.silabas.size < 2) escolherPalavra(item)
-        else Exercicio.Ordenar(
-            item.chave, "Monte a palavra", item.figura, item.silabas, embaralhar(item.silabas), "", item.fala,
-        )
-
-    private fun ordenarFrase(f: Frase): Exercicio {
-        val partes = f.texto.split(" ")
-        return Exercicio.Ordenar(
-            "f:${f.id}", "Monte a frase", Figura.Desenho(f.figura), partes, embaralhar(partes), " ", Fala.Texto(f.texto),
-        )
-    }
+        else Exercicio.Ordenar(item.chave, "Monte a palavra", item.figura, item.silabas, embaralhar(item.silabas), item.fala)
 
     private fun nomeCompleto(p: Item): Exercicio? {
         val partes = p.textoCompleto?.trim()?.split(Regex("\\s+")).orEmpty()
         if (partes.size < 2) return null
-        return Exercicio.Ordenar(
-            p.chave, "Monte o nome completo", p.figura, partes, embaralhar(partes), " ", Fala.Texto(partes.joinToString(" ")),
-        )
+        return Exercicio.Ordenar(p.chave, "Monte o nome completo", p.figura, partes, embaralhar(partes), Fala.Texto(partes.joinToString(" ")))
     }
 
     // ---- opções erradas ----
@@ -321,13 +348,44 @@ class Montador(
             setOf("triste", "doente"), setOf("dor", "doente"), setOf("casa", "igreja"),
         )
 
-        /** Depois de um erro, o mesmo exercício volta mais fácil: só duas opções. */
-        fun facilitar(e: Exercicio, sorteio: Random = Random.Default): Exercicio {
-            if (e !is Escolha || e.opcoes.size <= 2) return e
-            val certa = e.opcoes[e.certa]
-            val errada = e.opcoes.filter { it !== certa }.random(sorteio)
-            val novas = listOf(certa, errada).shuffled(sorteio)
-            return e.copy(opcoes = novas, certa = novas.indexOfFirst { it === certa })
+        private val ligam = setOf("o", "a", "os", "as", "um", "uma", "de", "do", "da", "no", "na", "ao", "à", "com")
+        private const val MAXIMO_DE_PECAS = 5
+
+        /**
+         * Divide a frase em peças para montar. "por favor" anda sempre junto e, em frase comprida,
+         * palavrinhas como "do" e "um" se juntam à seguinte: menos peças, todas com sentido.
+         */
+        fun pedacos(texto: String): List<String> {
+            val p = texto.split(" ").map { it.trim(',', '.', '?', '!') }.toMutableList()
+            fun juntar(i: Int) { p[i] = "${p[i]} ${p.removeAt(i + 1)}" }
+            p.indexOfFirst { it.equals("por", ignoreCase = true) }.let { if (it >= 0 && p.getOrNull(it + 1) == "favor") juntar(it) }
+            while (p.size > MAXIMO_DE_PECAS) {
+                val i = p.dropLast(1).indexOfFirst { it.lowercase() in ligam }
+                if (i < 0) break
+                juntar(i)
+            }
+            return p
+        }
+
+        /** Pista de começo: as duas primeiras palavras, sem nunca entregar a frase toda. */
+        fun comecoDaFrase(texto: String): String {
+            val palavras = texto.split(" ")
+            return palavras.take(minOf(2, palavras.size - 1).coerceAtLeast(1)).joinToString(" ").trimEnd(',', '.', '?', '!')
+        }
+
+        /** Depois de um erro, o mesmo exercício volta mais fácil: só duas opções, ou a frase falada antes e sem sobras. */
+        fun facilitar(e: Exercicio, sorteio: Random = Random.Default): Exercicio = when {
+            e is Escolha && e.opcoes.size > 2 -> {
+                val certa = e.opcoes[e.certa]
+                val errada = e.opcoes.filter { it !== certa }.random(sorteio)
+                val novas = listOf(certa, errada).shuffled(sorteio)
+                e.copy(opcoes = novas, certa = novas.indexOfFirst { it === certa })
+            }
+            e is Exercicio.Ordenar && e.pista != null -> {
+                val sobram = e.partes.toMutableList()
+                e.copy(instrucao = "Monte a frase", pista = null, embaralhadas = e.embaralhadas.filter { sobram.remove(it) })
+            }
+            else -> e
         }
 
         fun semAcento(s: String): String =

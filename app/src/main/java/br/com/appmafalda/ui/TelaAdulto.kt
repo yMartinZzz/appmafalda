@@ -53,8 +53,6 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import br.com.appmafalda.EstadoDoApp
 import br.com.appmafalda.Tela
-import br.com.appmafalda.conteudo.Trilha
-import br.com.appmafalda.conteudo.Vocabulario
 import br.com.appmafalda.dados.Ajustes
 import br.com.appmafalda.dados.Dados
 import br.com.appmafalda.dados.Pessoa
@@ -264,26 +262,23 @@ private fun ColumnScope.AbaAcompanhamento(app: EstadoDoApp, dados: Dados) {
     val hoje = app.diaDeHoje()
     val semana = dados.sessoes.filter { it.dia > hoje - 7 }
     Paragrafo("Últimos 7 dias: ${semana.map { it.dia }.distinct().size} dias de treino, ${semana.sumOf { it.segundos } / 60} minutos, ${semana.size} treinos.", forte = true)
-    Paragrafo("Caminho: ${Trilha.licoes.count { it.id in dados.licoesFeitas }} de ${Trilha.licoes.size} treinos feitos. Total: ${dados.sessoes.sumOf { it.segundos } / 60} minutos.")
+    Paragrafo("Caminho: ${app.trilha.licoes.count { it.id in dados.licoesFeitas }} de ${app.trilha.licoes.size} treinos feitos. Total: ${dados.sessoes.sumOf { it.segundos } / 60} minutos.")
 
     val nomes = dados.memorias.mapNotNull { (chave, m) ->
-        val nome = when {
-            chave.startsWith("l:") -> "letra ${chave.removePrefix("l:")}"
-            else -> Vocabulario.porChave(chave)?.texto ?: dados.pessoas.find { it.chave == chave }?.nome
-        }
+        val nome = app.trilha.textoDe(chave) ?: dados.pessoas.find { it.chave == chave }?.nome
         nome?.let { it to m }
     }
     val dificeis = nomes.filter { it.second.treinos >= 2 && it.second.forca <= 1 }.sortedByDescending { it.second.treinos }
     val firmes = nomes.filter { it.second.forca >= 4 }
     Paragrafo("Precisam de mais ajuda (${dificeis.size})", forte = true)
-    Paragrafo(if (dificeis.isEmpty()) "Nada por enquanto." else dificeis.joinToString(", ") { it.first })
+    Paragrafo(if (dificeis.isEmpty()) "Nada por enquanto." else dificeis.joinToString(" · ") { it.first })
     Paragrafo("Já estão firmes (${firmes.size})", forte = true)
-    Paragrafo(if (firmes.isEmpty()) "Ainda nenhuma. Uma palavra fica firme depois de vários acertos sem ajuda, em dias diferentes." else firmes.joinToString(", ") { it.first })
+    Paragrafo(if (firmes.isEmpty()) "Ainda nenhuma. Uma palavra ou frase fica firme depois de vários acertos sem ajuda, em dias diferentes." else firmes.joinToString(" · ") { it.first })
 
     Paragrafo("Últimos treinos", forte = true)
     val formato = remember { DateTimeFormatter.ofPattern("dd/MM") }
     dados.sessoes.takeLast(15).reversed().forEach { s ->
-        val titulo = Trilha.licoes.find { it.id == s.licao }?.titulo ?: "Relembrar"
+        val titulo = app.trilha.tituloDe(s.licao)
         val nota = if (s.total > 0) " · sem ajuda: ${s.sozinha} de ${s.total}" else ""
         Paragrafo("${LocalDate.ofEpochDay(s.dia).format(formato)} · $titulo · ${(s.segundos / 60).coerceAtLeast(1)} min$nota")
     }

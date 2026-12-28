@@ -68,6 +68,7 @@ class EstadoDoApp(
     private val hoje: () -> Long = { LocalDate.now().toEpochDay() },
     private val relogio: () -> Long = { android.os.SystemClock.elapsedRealtime() },
     private val sorteio: Random = Random.Default,
+    val trilha: Trilha = Trilha(repositorio.treinosDaFamilia()),
 ) {
     var tela by mutableStateOf<Tela>(Tela.Inicio)
         private set
@@ -83,6 +84,7 @@ class EstadoDoApp(
     }
 
     private fun montador(d: Dados = dados) = Montador(
+        trilha = trilha,
         familia = d.pessoas.filter { it.foto != null }.map { it.comoItem() },
         forca = { d.memorias[it]?.forca ?: 0 },
         maximoDeOpcoes = d.ajustes.maximoDeOpcoes,
@@ -93,10 +95,13 @@ class EstadoDoApp(
 
     private fun disponivel(l: Licao, d: Dados) = l.conteudo != Conteudo.Familia || d.pessoas.any { it.foto != null }
 
-    fun proximaLicao(d: Dados): Licao? = Trilha.licoes.firstOrNull { it.id !in d.licoesFeitas && disponivel(it, d) }
+    fun proximaLicao(d: Dados): Licao? = trilha.licoes.firstOrNull { it.id !in d.licoesFeitas && disponivel(it, d) }
 
-    fun liberada(l: Licao, d: Dados): Boolean =
-        disponivel(l, d) && (d.ajustes.tudoLiberado || l.id in d.licoesFeitas || l.id == proximaLicao(d)?.id)
+    /** Dentro de cada assunto os treinos abrem em ordem, mas qualquer assunto pode ser começado: escolher também motiva. */
+    fun liberada(l: Licao, d: Dados): Boolean = disponivel(l, d) && (
+        d.ajustes.tudoLiberado || l.id in d.licoesFeitas ||
+            trilha.modulos.any { m -> m.licoes.firstOrNull { it.id !in d.licoesFeitas }?.id == l.id }
+        )
 
     private fun relembrar(d: Dados): Licao {
         val m = montador(d)
@@ -107,16 +112,18 @@ class EstadoDoApp(
 
     /**
      * O botão grande decide sozinho: uma vez por dia, se houver bastante coisa na época de
-     * relembrar, começa por ela; senão, segue o caminho.
+     * relembrar, começa por ela; senão, segue o caminho. O primeiro treino vem antes de tudo,
+     * para que quem vem de uma versão antiga já caia nas frases.
      */
     fun sugestao(d: Dados): Licao {
         val vencidas = Revisao.paraRelembrar(d.memorias, hoje(), montador(d)::conhece)
         val jaRelembrou = d.sessoes.any { it.dia == hoje() && it.licao == "relembrar" }
         val proxima = proximaLicao(d)
-        return if (proxima == null || (vencidas.size >= 4 && !jaRelembrou)) relembrar(d) else proxima
+        val comecando = proxima != null && proxima == trilha.licoes.first()
+        return if (proxima == null || (!comecando && vencidas.size >= 4 && !jaRelembrou)) relembrar(d) else proxima
     }
 
-    fun treinarFamilia() = comecar(Trilha.licoes.first { it.conteudo == Conteudo.Familia })
+    fun treinarFamilia() = comecar(trilha.licoes.first { it.conteudo == Conteudo.Familia })
 
     fun comecar(l: Licao) {
         val exercicios = montador().montar(l.conteudo)

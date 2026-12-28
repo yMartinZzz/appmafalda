@@ -10,12 +10,14 @@ import br.com.appmafalda.dominio.Montador
 import br.com.appmafalda.dominio.Resultado
 import br.com.appmafalda.dominio.Revisao
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.random.Random
 
 class TreinoTest {
+    private val trilha = Trilha()
     private val gente = listOf(
         Pessoa("1", "Exemplo", "Exemplo de Souza", "neto", foto = "/a.jpg"),
         Pessoa("2", "Outra", foto = "/b.jpg"),
@@ -23,8 +25,8 @@ class TreinoTest {
 
     private fun cada(verificar: (Exercicio, forca: Int, maximo: Int) -> Unit) {
         for (forca in 0..5) for (maximo in 2..4) for (semente in 0..15) {
-            val m = Montador(gente, { forca }, maximo, Random(semente))
-            Trilha.licoes.forEach { l ->
+            val m = Montador(trilha, gente, { forca }, maximo, Random(semente))
+            trilha.licoes.forEach { l ->
                 val treino = m.montar(l.conteudo)
                 assertTrue("${l.id}: ${treino.size}", treino.size in 5..15)
                 treino.forEach { verificar(it, forca, maximo) }
@@ -46,15 +48,16 @@ class TreinoTest {
     @Test
     fun `pecas embaralhadas sao as mesmas e nunca ja vem na ordem`() = cada { e, _, _ ->
         if (e is Exercicio.Ordenar) {
-            assertEquals(e.partes.sorted(), e.embaralhadas.sorted())
+            val sobras = e.embaralhadas.toMutableList().apply { e.partes.forEach { assertTrue("$e", remove(it)) } }
+            assertTrue("$e", if (e.pista == null) sobras.isEmpty() else sobras.size in 1..2)
             assertNotEquals(e.partes, e.embaralhadas)
         }
     }
 
     @Test
     fun `palavra nova e apresentada antes de ser cobrada`() {
-        Trilha.licoes.filter { it.conteudo is Conteudo.Palavras || it.conteudo is Conteudo.Letras }.forEach { l ->
-            val treino = Montador(gente, { 0 }, 4, Random(1)).montar(l.conteudo)
+        trilha.licoes.filter { it.conteudo is Conteudo.Palavras || it.conteudo is Conteudo.Letras }.forEach { l ->
+            val treino = Montador(trilha, gente, { 0 }, 4, Random(1)).montar(l.conteudo)
             val vistas = mutableSetOf<String>()
             treino.forEach { e ->
                 if (e is Exercicio.Apresentar || e is Exercicio.ApresentarLetra) vistas += e.chave
@@ -65,10 +68,10 @@ class TreinoTest {
 
     @Test
     fun `erro volta uma vez so, mais facil`() {
-        val m = Montador(gente, { 5 }, 4, Random(3))
+        val m = Montador(trilha, gente, { 5 }, 4, Random(3))
         val e = m.ouvirETocar(Vocabulario.porId("gato"))
         assertEquals(4, e.opcoes.size)
-        val treino = Treino(Trilha.licoes.first(), listOf(e), Random(3))
+        val treino = Treino(trilha.licoes.first(), listOf(e), Random(3))
         treino.responder(Resultado.ERROU)
         val volta = treino.atual as Exercicio.Escolha
         assertEquals(2, volta.opcoes.size)
@@ -101,10 +104,51 @@ class TreinoTest {
     }
 
     @Test
-    fun `revisao monta exercicios para palavras, letras e pessoas`() {
-        val m = Montador(gente, { 2 }, 4, Random(1))
-        val treino = m.montar(Conteudo.Revisao(listOf("p:gato", "l:A", "g:1", "p:nao-existe")))
-        assertEquals(setOf("p:gato", "l:A", "g:1"), treino.map { it.chave }.toSet())
+    fun `revisao treina palavras, frases, conversas e pessoas, mas nunca letra solta`() {
+        val m = Montador(trilha, gente, { 2 }, 4, Random(1))
+        val treino = m.montar(Conteudo.Revisao(listOf("p:gato", "l:A", "g:1", "f:quero-agua", "c:fome", "d:agulha", "f:sumiu", "p:nao-existe")))
+        assertEquals(setOf("p:gato", "g:1", "f:quero-agua", "c:fome", "d:agulha"), treino.map { it.chave }.toSet())
+    }
+
+    @Test
+    fun `frase nova e ouvida antes de ser cobrada, e termina na fala`() {
+        val treino = Montador(trilha, gente, { 0 }, 4, Random(1)).montar(trilha.licoes.first().conteudo)
+        val vistas = mutableSetOf<String>()
+        treino.forEach { e -> if (e is Exercicio.Repetir) vistas += e.chave else assertTrue(e.chave, e.chave in vistas) }
+        assertEquals(6, treino.count { it is Exercicio.Ordenar })
+        assertTrue(treino.takeLast(3).all { it is Exercicio.Dizer })
+    }
+
+    @Test
+    fun `aceita outra ordem certa e recusa a errada`() {
+        val treino = Montador(trilha, gente, { 0 }, 4, Random(1)).montar(Conteudo.Frases(listOf(trilha.frase("f:ajuda")!!)))
+        val e = treino.filterIsInstance<Exercicio.Ordenar>().last()
+        assertTrue(e.cabe(emptyList(), "Me"))
+        assertTrue(e.cabe(emptyList(), "por favor"))
+        assertFalse(e.cabe(emptyList(), "ajuda"))
+        assertFalse(e.cabe(listOf("Me"), "por favor"))
+        assertTrue(e.cabe(listOf("por favor"), "Me"))
+        assertEquals("Por favor, me ajuda", e.textoDe(listOf("por favor", "Me", "ajuda")))
+        assertEquals("Me ajuda, por favor", e.textoDe(listOf("Me", "ajuda", "por favor")))
+    }
+
+    @Test
+    fun `montar a resposta volta mais facil depois do erro`() {
+        val treino = Montador(trilha, gente, { 3 }, 4, Random(1)).montar(Conteudo.Frases(listOf(trilha.frase("f:quero-agua")!!)))
+        val e = treino.filterIsInstance<Exercicio.Ordenar>().single()
+        assertEquals(e.partes.size + 2, e.embaralhadas.size)
+        val volta = Montador.facilitar(e) as Exercicio.Ordenar
+        assertEquals(null, volta.pista)
+        assertEquals(e.partes.sorted(), volta.embaralhadas.sorted())
+    }
+
+    @Test
+    fun `pedacos e comeco da frase`() {
+        assertEquals(listOf("Me", "ajuda", "por favor"), Montador.pedacos("Me ajuda, por favor"))
+        assertEquals(listOf("Onde", "estão", "os", "meus", "óculos"), Montador.pedacos("Onde estão os meus óculos?"))
+        assertEquals(listOf("Eu", "quero", "um copo", "de", "água"), Montador.pedacos("Eu quero um copo de água"))
+        assertEquals("Eu quero", Montador.comecoDaFrase("Eu quero café"))
+        assertEquals("Muito", Montador.comecoDaFrase("Muito obrigada!"))
     }
 
     @Test

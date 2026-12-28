@@ -8,7 +8,7 @@ Um treino de fala e leitura em português para tablet Android (feito para o Sams
 
 ## O que tem
 
-- **Treinar**: 65 treinos curtos, das vogais até conversas e frases maiores. O botão escolhe sozinho entre seguir o caminho e relembrar o que já está na época.
+- **Treinar**: quase 70 treinos curtos. O caminho começa por frases que servem no mesmo dia (de manhã, na mesa, pedir ajuda): ouvir e repetir, montar a frase, montar a resposta para uma situação e falar. Conversas, ditados, sílabas e palavras vêm depois. O botão escolhe sozinho entre seguir o caminho e relembrar o que já está na época; em **Escolher treino**, qualquer assunto pode ser começado.
 - **Quero falar**: quadro de comunicação. Um toque na figura fala a frase por ela ("Eu quero água, por favor").
 - **Minha família**: fotos, nomes e a voz gravada de cada pessoa, com treino dos nomes.
 - **Minha fazenda**: cada treino concluído traz um bicho ou objeto novo e um queijo.
@@ -30,6 +30,6 @@ O app não tem permissão de internet. Fotos, gravações e progresso ficam na m
 
 - [docs/PEDAGOGIA.md](docs/PEDAGOGIA.md): por que o app é assim, com as fontes
 - [docs/COMPILAR.md](docs/COMPILAR.md): compilar, testar e gerar o APK
-- [docs/FAMILIA.md](docs/FAMILIA.md): gerar um APK que já vem com a família cadastrada
+- [docs/FAMILIA.md](docs/FAMILIA.md): gerar um APK que já vem com a família cadastrada e com frases escritas por ela
 
 Figuras: Fluent Emoji (MIT). Fonte: derivada da Atkinson Hyperlegible Next (OFL). Textos das licenças em `app/src/main/assets/licencas`.

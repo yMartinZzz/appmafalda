@@ -8,6 +8,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -42,12 +43,16 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import br.com.appmafalda.conteudo.Letras
 import br.com.appmafalda.dados.Repositorio
 import br.com.appmafalda.dominio.Categoria
@@ -64,6 +69,11 @@ import kotlinx.coroutines.delay
 
 private val elogios = listOf("Muito bem!", "Isso mesmo!", "Que beleza!", "Perfeito!", "Ótimo!", "Acertou!")
 
+private fun emDuasLinhas(texto: String): String {
+    val i = texto.lastIndexOf(". ")
+    return if (i < 0) texto else texto.take(i + 1) + "\n" + texto.drop(i + 2)
+}
+
 /** Estrutura de todo exercício: instrução curta em cima, atividade no meio, um botão embaixo. */
 @Composable
 private fun Moldura(
@@ -75,10 +85,11 @@ private fun Moldura(
     Row(
         Modifier.fillMaxWidth().height(96.dp), Arrangement.spacedBy(24.dp, Alignment.CenterHorizontally), Alignment.CenterVertically,
     ) {
-        Texto(instrucao, tamanho = Tamanho.Titulo, peso = FontWeight.ExtraBold)
+        // A situação numa linha e a pergunta na outra.
+        TextoQueCabe(emDuasLinhas(instrucao), Modifier.weight(1f, fill = false), Tamanho.Titulo, linhas = 2)
         if (ouvir != null) BotaoClaro("Ouvir", icone = "ouvir", onClick = ouvir)
     }
-    Box(Modifier.weight(1f).fillMaxWidth().padding(vertical = 16.dp), Alignment.Center) { atividade() }
+    Box(Modifier.weight(1f).fillMaxWidth().padding(vertical = 16.dp).testTag("atividade"), Alignment.Center) { atividade() }
     Box(Modifier.fillMaxWidth().heightIn(min = 104.dp), Alignment.Center) { rodape() }
 }
 
@@ -234,43 +245,71 @@ private fun OpcaoView(o: Opcao, i: Int, certa: Int, acertou: Boolean, apagada: B
 
 private enum class Fase { TENTANDO, CONFERINDO }
 
-/**
- * Nomear com ajuda crescente, como o fonoaudiólogo faz:
- * 1) pista de significado  2) começo da palavra  3) a palavra inteira, para repetir junto.
- *
- * O app não julga a fala: reconhecimento automático erra muito com fala pós-AVC, e dizer
- * "errado" para quem falou certo desanima. Quem confere é ela, ouvindo a palavra no fim.
- */
 @Composable
 fun ExNomear(e: Exercicio.Nomear, voz: Falante, gravarCom: Repositorio?, fim: (Resultado?) -> Unit) {
     val item = e.item
+    FalarComAjuda(
+        e, item.pergunta, item.dica, item.comeco, item.texto, item.fala, item.figura, "Você falou assim?", voz, gravarCom, fim,
+    )
+}
+
+/** A mesma ajuda crescente, para uma frase inteira. A situação já é a pista de significado. */
+@Composable
+fun ExDizer(e: Exercicio.Dizer, voz: Falante, gravarCom: Repositorio?, fim: (Resultado?) -> Unit) = FalarComAjuda(
+    // Há mais de um jeito certo de responder: o modelo é uma sugestão, não um gabarito.
+    e, e.situacao, null, e.comeco, e.texto, Fala.Texto(e.texto), e.figura, "Pode falar assim:", voz, gravarCom, fim,
+)
+
+/**
+ * Falar com ajuda crescente, como o fonoaudiólogo faz:
+ * 1) pista de significado, se houver  2) começo  3) resposta inteira, para repetir junto.
+ *
+ * O app não julga a fala: reconhecimento automático erra muito com fala pós-AVC, e dizer
+ * "errado" para quem falou certo desanima. Quem confere é ela, ouvindo a resposta no fim.
+ */
+@Composable
+private fun FalarComAjuda(
+    e: Exercicio,
+    pergunta: String,
+    dica: String?,
+    comeco: String,
+    resposta: String,
+    fala: Fala,
+    figura: Figura?,
+    tituloAoConferir: String,
+    voz: Falante,
+    gravarCom: Repositorio?,
+    fim: (Resultado?) -> Unit,
+) {
     var ajuda by remember { mutableIntStateOf(0) }
     var fase by remember { mutableStateOf(Fase.TENTANDO) }
+    val inteira = if (dica == null) 2 else 3
+    val frase = ' ' in resposta
 
     fun falarAjuda() = when {
-        fase == Fase.CONFERINDO || ajuda >= 3 -> voz.falar(listOf(item.fala))
-        ajuda == 2 -> voz.falar(listOf(Fala.Texto("Começa com"), Fala.Texto(item.comeco, lenta = true)))
-        ajuda == 1 -> voz.falar(item.dica)
-        else -> voz.falar(item.pergunta)
+        fase == Fase.CONFERINDO || ajuda >= inteira -> voz.falar(listOf(fala))
+        ajuda == inteira - 1 -> voz.falar(listOf(Fala.Texto("Começa com"), Fala.Texto(comeco, lenta = true)))
+        ajuda == 1 && dica != null -> voz.falar(dica)
+        else -> voz.falar(pergunta)
     }
     LaunchedEffect(e) { delay(250); falarAjuda() }
 
     Moldura(
-        if (fase == Fase.TENTANDO) item.pergunta else "Você falou assim?", ::falarAjuda,
+        if (fase == Fase.TENTANDO) pergunta else tituloAoConferir, ::falarAjuda,
         rodape = {
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(28.dp)) {
                 if (fase == Fase.TENTANDO) {
-                    if (ajuda < 3) BotaoClaro("Me ajuda", Modifier.weight(1f).testTag("ajuda"), "ajuda") { ajuda++; falarAjuda() }
+                    if (ajuda < inteira) BotaoClaro("Me ajuda", Modifier.weight(1f).testTag("ajuda"), "ajuda") { ajuda++; falarAjuda() }
                     BotaoGrande("Já falei", Modifier.weight(1f).testTag("falei")) {
                         fase = Fase.CONFERINDO
-                        voz.falar(listOf(item.fala))
+                        voz.falar(listOf(fala))
                     }
                 } else {
                     BotaoClaro("Ainda não", Modifier.weight(1f).testTag("ainda-nao")) {
-                        // Volta com a palavra inteira à vista, para repetir junto.
-                        ajuda = 3
+                        // Volta com a resposta inteira à vista, para repetir junto.
+                        ajuda = inteira
                         fase = Fase.TENTANDO
-                        voz.falar(listOf(Fala.Texto("Tudo bem. Vamos falar juntos."), Fala.Pausa(300), item.fala))
+                        voz.falar(listOf(Fala.Texto("Tudo bem. Vamos falar juntos."), Fala.Pausa(300), fala))
                     }
                     BotaoGrande("Falei, sim!", Modifier.weight(1f).testTag("sim"), "sim") {
                         voz.efeito(Efeito.ACERTO)
@@ -280,20 +319,17 @@ fun ExNomear(e: Exercicio.Nomear, voz: Falante, gravarCom: Repositorio?, fim: (R
             }
         },
     ) {
-        Row(Modifier.fillMaxSize(), Arrangement.spacedBy(48.dp), Alignment.CenterVertically) {
-            Cartao(Modifier.fillMaxHeight().aspectRatio(1f)) {
-                FiguraView(item.figura, Modifier.fillMaxSize().padding(if (item.categoria == Categoria.FAMILIA) 8.dp else 28.dp))
+        AoLadoDaFigura(figura) {
+            if (fase == Fase.CONFERINDO || ajuda >= inteira) {
+                TextoQueCabe(treinado(resposta), tamanho = if (frase) Tamanho.Palavra else Tamanho.Palavra * 1.35f, linhas = if (frase) 3 else 1)
+            } else {
+                if (ajuda == 0) Texto("Fale em voz alta. Não tenha pressa.", tamanho = Tamanho.Titulo, cor = Cores.TextoSuave)
+                if (ajuda >= 1 && dica != null) Texto(dica, tamanho = Tamanho.Titulo)
+                if (ajuda == inteira - 1) TextoQueCabe(
+                    treinado(comeco) + "…", tamanho = if (frase) Tamanho.Palavra else Tamanho.Palavra * 1.35f, cor = Cores.Terra,
+                )
             }
-            Column(Modifier.weight(1f), Arrangement.spacedBy(28.dp), Alignment.CenterHorizontally) {
-                if (fase == Fase.CONFERINDO || ajuda >= 3) {
-                    TextoQueCabe(treinado(item.texto), tamanho = Tamanho.Palavra * 1.35f)
-                } else {
-                    if (ajuda == 0) Texto("Fale em voz alta. Não tenha pressa.", tamanho = Tamanho.Titulo, cor = Cores.TextoSuave)
-                    if (ajuda >= 1) Texto(item.dica, tamanho = Tamanho.Titulo)
-                    if (ajuda >= 2) TextoQueCabe(treinado(item.comeco) + "…", tamanho = Tamanho.Palavra * 1.35f, cor = Cores.Terra)
-                }
-                if (gravarCom != null) MinhaVoz(gravarCom, voz)
-            }
+            if (gravarCom != null) MinhaVoz(gravarCom, voz)
         }
     }
 }
@@ -367,7 +403,8 @@ fun ExFalarJunto(e: Exercicio.FalarJunto, voz: Falante, seguir: () -> Unit) {
             BotaoGrande("Continuar", Modifier.weight(1f).testTag("continuar"), onClick = seguir)
         }
     }) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(20.dp)) {
+        if (e.itens.any { it.length > 14 }) Versos(e.titulo, e.itens, atual)
+        else Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(20.dp)) {
             // A palavra da vez, bem grande, no mesmo lugar: não é preciso procurá-la na lista.
             Box(Modifier.height(170.dp), Alignment.Center) {
                 TextoQueCabe(treinado(e.itens.getOrNull(atual) ?: e.titulo), tamanho = Tamanho.Palavra * 1.5f, cor = Cores.Verde)
@@ -387,75 +424,147 @@ fun ExFalarJunto(e: Exercicio.FalarJunto, voz: Falante, seguir: () -> Unit) {
     }
 }
 
+/** Oração ou poesia: um verso de cada vez, grande, entre o anterior e o próximo. */
+@Composable
+private fun Versos(titulo: String, versos: List<String>, atual: Int) = Column(
+    Modifier.fillMaxSize(), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally,
+) {
+    val acabou = atual >= versos.size
+    @Composable
+    fun Vizinho(texto: String?) = Box(Modifier.weight(1f), Alignment.Center) {
+        TextoQueCabe(treinado(texto.orEmpty()), tamanho = Tamanho.Botao, cor = Cores.TextoSuave, peso = FontWeight.Normal, linhas = 2)
+    }
+    Vizinho(versos.getOrNull(atual - 1).takeIf { !acabou })
+    Box(Modifier.weight(2f), Alignment.Center) {
+        TextoQueCabe(treinado(if (acabou) titulo else versos.getOrNull(atual) ?: titulo), cor = Cores.Verde, linhas = 2)
+    }
+    Vizinho(versos.getOrNull(atual + 1).takeIf { atual >= 0 })
+}
+
 // ---------------------------------------------------------------- montar
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ExOrdenar(e: Exercicio.Ordenar, voz: Falante, fim: (Resultado?) -> Unit) {
-    var prontas by remember { mutableIntStateOf(0) }
     val usadas = remember { mutableStateListOf<Int>() }
     var erros by remember { mutableIntStateOf(0) }
+    var pediuAjuda by remember { mutableStateOf(false) }
     var errada by remember { mutableIntStateOf(-1) }
     val elogio = remember { elogios.random() }
-    val pronto = prontas == e.partes.size
-    fun ouvir() = voz.falar(listOf(e.falaFinal))
+    // Funções, e não valores: os toques precisam enxergar sempre o estado de agora.
+    fun montadas() = usadas.map { e.embaralhadas[it] }
+    fun pronto() = usadas.size == e.partes.size
+    fun falaCerta() = e.textoDe(montadas())?.let { Fala.Texto(it) } ?: e.falaFinal
+    fun ouvir() = voz.falar(listOf(if (pronto() || e.pista == null || pediuAjuda) falaCerta() else Fala.Texto(e.pista)))
     LaunchedEffect(e) { delay(250); ouvir() }
     LaunchedEffect(errada, erros) { if (errada >= 0) { delay(900); errada = -1 } }
 
     fun tocar(i: Int) {
-        if (pronto || i in usadas) return
-        if (e.embaralhadas[i] == e.partes[prontas]) {
+        if (pronto() || i in usadas) return
+        if (e.cabe(montadas(), e.embaralhadas[i])) {
             usadas += i
-            prontas++
-            if (prontas == e.partes.size) {
+            if (pronto()) {
                 voz.efeito(Efeito.ACERTO)
-                voz.falar(listOf(Fala.Pausa(500), e.falaFinal))
+                voz.falar(listOf(Fala.Pausa(500), falaCerta()))
             } else {
                 voz.falar(e.embaralhadas[i])
             }
         } else {
             erros++
             errada = i
+            // No segundo engano a frase é falada: insistir no escuro só cansa.
+            if (erros >= 2) pediuAjuda = true
             ouvir()
         }
     }
 
-    Moldura(e.instrucao, ::ouvir, rodape = {
+    val pronto = pronto()
+    val texto = e.textoDe(montadas())
+    Moldura(e.pista ?: e.instrucao, ::ouvir, rodape = {
         // Um deslize ao montar é normal; só conta como dificuldade quando se repete.
         if (pronto) Acertou(elogio) {
-            fim(if (erros == 0) Resultado.ACERTOU else if (erros <= 2) Resultado.COM_AJUDA else Resultado.ERROU)
+            fim(if (erros > 2) Resultado.ERROU else if (erros > 0 || pediuAjuda) Resultado.COM_AJUDA else Resultado.ACERTOU)
+        } else if (e.pista != null && !pediuAjuda) {
+            BotaoClaro("Me ajuda: ouvir a frase", Modifier.testTag("ajuda"), "ajuda") { pediuAjuda = true; ouvir() }
         }
     }) {
-        // Frases longas precisam da largura toda para as peças.
-        AoLadoDaFigura(e.figura.takeIf { e.partes.size <= 4 }) {
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                e.partes.forEachIndexed { i, parte ->
-                    val cheia = i < prontas
-                    Cartao(
-                        Modifier.widthIn(min = 120.dp).height(96.dp),
-                        fundo = if (cheia) Cores.VerdeClaro else Cores.Fundo,
-                        borda = if (i == prontas) Cores.Terra else if (cheia) Cores.Verde else Cores.Borda,
-                        espessura = if (i == prontas) 5.dp else 3.dp,
-                    ) { Texto(if (cheia) treinado(parte) else " ", Modifier.padding(horizontal = 20.dp), Tamanho.Titulo) }
-                }
+        if (pronto && texto != null) {
+            AoLadoDaFigura(e.figura) {
+                TextoQueCabe(treinado(texto), linhas = 3)
+                Texto("Agora fale você, em voz alta.", tamanho = Tamanho.Botao, cor = Cores.TextoSuave)
             }
-            if (!pronto) FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterHorizontally),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                e.embaralhadas.forEachIndexed { i, parte ->
-                    val usada = i in usadas
-                    Cartao(
-                        Modifier.widthIn(min = 140.dp).height(110.dp).alpha(if (usada) .15f else 1f).testTag("peca:$parte"),
-                        fundo = if (errada == i) Cores.Fundo else Cores.QueijoClaro,
-                        borda = if (errada == i) Cores.Borda else Cores.Queijo,
-                        onClick = { tocar(i) },
-                    ) { Texto(treinado(parte), Modifier.padding(horizontal = 28.dp), Tamanho.Titulo, peso = FontWeight.ExtraBold) }
-                }
+        } else {
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                val (comFigura, letra) = arrumacao(e, maxWidth, maxHeight)
+                AoLadoDaFigura(e.figura.takeIf { comFigura }) { Pecas(e, montadas(), usadas, errada, pronto, letra, ::tocar) }
             }
+        }
+    }
+}
+
+private val MARGEM_DO_ESPACO = 20.dp
+private val MARGEM_DA_PECA = 28.dp
+
+/**
+ * Mede as peças antes de desenhar: a frase pronta tem de caber em uma linha e as peças em duas,
+ * senão alguma sairia da tela. Primeiro abre mão da figura; só depois diminui a letra.
+ */
+@Composable
+private fun arrumacao(e: Exercicio.Ordenar, largura: Dp, altura: Dp): Pair<Boolean, TextUnit> {
+    val medidor = rememberTextMeasurer(cacheSize = 32)
+    val densidade = LocalDensity.current
+    val maiusculas = LocalMaiusculas.current
+    return remember(e, largura, altura, densidade, maiusculas) {
+        fun linhas(textos: List<String>, letra: TextUnit, margem: Dp, minimo: Dp, vao: Dp, cabe: Dp): Int {
+            var linhas = 1
+            var usado = 0.dp
+            textos.forEach { t ->
+                val estilo = TextStyle(fontFamily = Letra, fontSize = letra, fontWeight = FontWeight.ExtraBold)
+                val texto = medidor.measure(if (maiusculas) t.uppercase() else t, estilo).size.width
+                val peca = maxOf(minimo, with(densidade) { texto.toDp() } + margem * 2 + 1.dp)
+                if (usado > 0.dp && usado + vao + peca > cabe) { linhas++; usado = peca }
+                else usado += if (usado > 0.dp) vao + peca else peca
+            }
+            return linhas
+        }
+        fun cabe(letra: TextUnit, l: Dp) =
+            linhas(e.partes, letra, MARGEM_DO_ESPACO, 120.dp, 12.dp, l) == 1 && linhas(e.embaralhadas, letra, MARGEM_DA_PECA, 140.dp, 20.dp, l) <= 2
+        val aoLado = largura - altura - 40.dp
+        if (e.figura != null && cabe(Tamanho.Titulo, aoLado)) true to Tamanho.Titulo
+        else false to (listOf(Tamanho.Titulo, Tamanho.Botao, Tamanho.Texto).firstOrNull { cabe(it, largura) } ?: 26.sp)
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Pecas(
+    e: Exercicio.Ordenar, montadas: List<String>, usadas: List<Int>, errada: Int, pronto: Boolean, letra: TextUnit, tocar: (Int) -> Unit,
+) {
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        repeat(e.partes.size) { i ->
+            val parte = montadas.getOrNull(i)
+            val vez = i == montadas.size
+            Cartao(
+                Modifier.widthIn(min = 120.dp).height(96.dp),
+                fundo = if (parte != null) Cores.VerdeClaro else Cores.Fundo,
+                borda = if (vez) Cores.Terra else if (parte != null) Cores.Verde else Cores.Borda,
+                espessura = if (vez) 5.dp else 3.dp,
+            ) { Texto(parte?.let { treinado(it) } ?: " ", Modifier.padding(horizontal = MARGEM_DO_ESPACO), letra) }
+        }
+    }
+    if (!pronto) FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterHorizontally),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        e.embaralhadas.forEachIndexed { i, parte ->
+            Cartao(
+                Modifier.widthIn(min = 140.dp).height(110.dp).alpha(if (i in usadas) .15f else 1f).testTag("peca:$parte"),
+                fundo = if (errada == i) Cores.Fundo else Cores.QueijoClaro,
+                borda = if (errada == i) Cores.Borda else Cores.Queijo,
+                onClick = { tocar(i) },
+            ) { Texto(treinado(parte), Modifier.padding(horizontal = MARGEM_DA_PECA), letra, peso = FontWeight.ExtraBold) }
         }
     }
 }

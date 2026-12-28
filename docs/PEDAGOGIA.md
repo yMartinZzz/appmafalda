@@ -6,6 +6,10 @@ As fontes foram consultadas por busca e resumos, não por revisão sistemática.
 |---|---|
 | Cadastro de familiares e palavras do mundo dela | No Big CACTUS (278 pessoas com afasia), a terapia por computador com 100 palavras escolhidas para cada pessoa melhorou a nomeação 16,2 pontos percentuais a mais que o cuidado usual. [1] |
 | "Quero falar", frases e conversas, além de palavras soltas | No mesmo estudo o ganho ficou nas palavras treinadas e não apareceu claramente na conversa do dia a dia. [1] |
+| O caminho começa por frases do dia a dia, e não por letras | No primeiro uso, falar e montar frases motivou; letra solta pareceu fácil demais. Tarefa com sentido e no nível certo é o que traz de volta amanhã. Vogais soltas saíram; consoantes ficaram no fim, sempre com uma palavra. |
+| Cada frase em quatro passos: repetir, montar ouvindo, montar a resposta para uma situação (com palavras que sobram), falar | Decisão nossa, para subir o esforço aos poucos e aproximar o treino da conversa real, que é onde o Big CACTUS não mostrou ganho claro. [1] |
+| Aceitar outra ordem certa ("Por favor, me ajuda") e chamar o modelo de "Pode falar assim" | Há mais de um jeito certo de dizer; recusar um deles ensinaria errado. |
+| Orações e versos em "Falar junto" | Fala automática, sabida de cor, costuma estar mais preservada que a fala espontânea. Conhecimento geral da área, sem fonte conferida aqui: vale confirmar com o fonoaudiólogo. |
 | Botão "Me ajuda" em três degraus: significado, começo da palavra, palavra inteira | Hierarquia de pistas, técnica usual para dificuldade de encontrar palavras. [2] |
 | Relembrar em 1, 2, 4, 8 e 16 dias | Tentar lembrar, com esforço e sucesso, e em sessões espaçadas, retém mais que só repetir. [3] |
 | Apresentar antes de cobrar, começar com 2 opções, repetir mais fácil o que errou | Mantém o esforço com sucesso alto. [3] |

@@ -35,11 +35,14 @@ object Revisao {
         )
     }
 
-    /** Chaves na época de relembrar: parentes primeiro, depois as mais fracas. */
+    /** Parentes, depois frases (o que ela mais gosta e mais usa), depois o resto. */
+    private fun prioridade(chave: String) = when (chave.substringBefore(':')) { "g" -> 0; "f", "c" -> 1; else -> 2 }
+
+    /** Chaves na época de relembrar: por prioridade e, em cada grupo, as mais fracas. */
     fun paraRelembrar(memorias: Map<String, Memoria>, hoje: Long, conhecida: (String) -> Boolean): List<String> =
         memorias.entries
             .filter { it.value.forca > 0 && it.value.proximoDia <= hoje && conhecida(it.key) }
-            .sortedWith(compareBy({ !it.key.startsWith("g:") }, { it.value.forca }, { it.value.proximoDia }))
+            .sortedWith(compareBy({ prioridade(it.key) }, { it.value.forca }, { it.value.proximoDia }))
             .map { it.key }
 
     /** Quando nada venceu, relembra as mais fracas. */

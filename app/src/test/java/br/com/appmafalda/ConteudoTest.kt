@@ -1,12 +1,14 @@
 package br.com.appmafalda
 
 import br.com.appmafalda.conteudo.Fazenda
+import br.com.appmafalda.conteudo.FrasesDaFamilia
 import br.com.appmafalda.conteudo.Letras
 import br.com.appmafalda.conteudo.Quadro
 import br.com.appmafalda.conteudo.Trilha
 import br.com.appmafalda.conteudo.Vocabulario
 import br.com.appmafalda.dominio.Conteudo
 import br.com.appmafalda.dominio.Figura
+import br.com.appmafalda.dominio.Montador.Companion.pedacos
 import br.com.appmafalda.dominio.Montador.Companion.semAcento
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -17,11 +19,15 @@ import java.io.File
 class ConteudoTest {
     private val figuras = File("src/main/assets/figuras").list()!!.map { it.removeSuffix(".webp") }.toSet()
 
+    /** Com as frases da família, se este APK as levar: elas passam pelas mesmas conferências. */
+    private val privado = File("src/main/assets/privado/frases.json")
+    private val trilha = Trilha(if (privado.exists()) FrasesDaFamilia.ler(privado.readText()) else emptyList())
+    private val frases = trilha.licoes.mapNotNull { it.conteudo as? Conteudo.Frases }.flatMap { it.frases }
+
     @Test
     fun `toda figura citada existe`() {
         val citadas = Vocabulario.todos.map { (it.figura as Figura.Desenho).nome } +
-            Trilha.modulos.map { it.figura } + Trilha.licoes.map { it.figura } +
-            (Trilha.frasesCurtas + Trilha.frasesMaiores).map { it.figura } +
+            trilha.modulos.map { it.figura } + trilha.licoes.map { it.figura } + frases.map { it.figura } +
             Quadro.paginas.flatMap { p -> p.recados.map { it.figura } } + Quadro.sim.figura + Quadro.nao.figura
         assertEquals(emptySet<String>(), citadas.toSet() - figuras)
     }
@@ -51,9 +57,9 @@ class ConteudoTest {
 
     @Test
     fun `licoes nao se repetem e toda palavra existe`() {
-        val ids = Trilha.licoes.map { it.id }
+        val ids = trilha.licoes.map { it.id }
         assertEquals(ids.size, ids.toSet().size)
-        Trilha.licoes.forEach { l ->
+        trilha.licoes.forEach { l ->
             when (val c = l.conteudo) {
                 is Conteudo.Palavras -> c.ids.forEach(Vocabulario::porId)
                 is Conteudo.Silabas -> c.ids.forEach { assertTrue(it, Vocabulario.porId(it).silabas.size >= 2) }
@@ -70,13 +76,50 @@ class ConteudoTest {
     }
 
     @Test
-    fun `todas as letras treinaveis estao na trilha, menos o K`() {
-        val naTrilha = Trilha.licoes.mapNotNull { it.conteudo as? Conteudo.Letras }.flatMap { it.letras }.toSet()
-        assertEquals(setOf("K"), Letras.treinadas - naTrilha)
+    fun `consoantes ficam para o fim e nao ha vogal solta`() {
+        val comLetras = trilha.modulos.filter { m -> m.licoes.any { it.conteudo is Conteudo.Letras } }
+        assertEquals(trilha.modulos.takeLast(comLetras.size), comLetras)
+        val letras = comLetras.flatMap { m -> m.licoes.flatMap { (it.conteudo as Conteudo.Letras).letras } }
+        assertEquals(letras.toSet(), Letras.treinadas - setOf("K", "A", "E", "I", "O", "U"))
     }
 
     @Test
-    fun `a lacuna faz parte da frase`() {
-        (Trilha.frasesCurtas + Trilha.frasesMaiores).forEach { assertTrue(it.texto, it.lacuna in it.texto.split(Regex("[ ,?]+"))) }
+    fun `o caminho comeca com frases do dia a dia`() {
+        assertEquals("dia", trilha.modulos.first().id)
+        val antesDasPalavras = trilha.licoes.takeWhile { it.conteudo !is Conteudo.Silabas && it.conteudo !is Conteudo.Palavras }
+        assertTrue("${antesDasPalavras.size}", antesDasPalavras.size >= 20)
+    }
+
+    @Test
+    fun `frases bem formadas`() {
+        assertEquals(frases.size, frases.map { it.id }.toSet().size)
+        frases.forEach { f ->
+            fun palavras(t: String) = t.lowercase().split(Regex("[^\\p{L}-]+")).filter { it.isNotEmpty() }
+            assertTrue("lacuna: ${f.texto}", f.lacuna.lowercase() in palavras(f.texto))
+            assertTrue("a situação entrega a resposta: ${f.situacao}", f.lacuna.lowercase() !in palavras(f.situacao))
+            assertEquals(f.texto, 2, f.errada.size)
+            f.errada.forEach { assertTrue("${f.texto}: $it", it.lowercase() !in palavras(f.texto)) }
+            assertTrue("situação longa demais: ${f.situacao}", f.situacao.length <= 80)
+
+            val partes = pedacos(f.texto)
+            assertTrue("$partes", partes.size in 3..5)
+            f.outrasOrdens.forEach { o ->
+                assertEquals(f.texto, partes.map { it.lowercase() }.sorted(), pedacos(o).map { it.lowercase() }.sorted())
+            }
+        }
+    }
+
+    @Test
+    fun `frases da familia entram depois do modulo pedido`() {
+        val extras = FrasesDaFamilia.ler(
+            """{"modulos":[{"id":"x","titulo":"X","figura":"sol","depoisDe":"gente","licoes":[
+               {"titulo":"A","figura":"sol","frases":[{"id":"f","texto":"Eu gosto de sol","figura":"sol","situacao":"?","lacuna":"sol","errada":["a","b"]}]},
+               {"titulo":"B","figura":"sol","falarJunto":["um","dois","três","quatro"]}]}]}""",
+        )
+        val t = Trilha(extras)
+        assertEquals(listOf("dia", "gente", "x"), t.modulos.take(3).map { it.id })
+        assertEquals("Eu gosto de sol", t.textoDe("f:f"))
+        assertEquals("B", t.tituloDe("x-2"))
+        assertEquals("Vogais", t.tituloDe("vogais-1"))
     }
 }

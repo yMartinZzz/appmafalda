@@ -53,7 +53,6 @@ import br.com.appmafalda.Tela
 import br.com.appmafalda.conteudo.Fazenda
 import br.com.appmafalda.conteudo.Quadro
 import br.com.appmafalda.conteudo.Recado
-import br.com.appmafalda.conteudo.Trilha
 import br.com.appmafalda.conteudo.Vocabulario
 import br.com.appmafalda.dados.Dados
 import br.com.appmafalda.dados.Pessoa
@@ -70,7 +69,7 @@ import kotlin.random.Random
 fun TelaCaminho(app: EstadoDoApp, dados: Dados) = Fundo {
     val proxima = remember(dados) { app.proximaLicao(dados) }
     val modulos = remember(dados) {
-        Trilha.modulos.filter { m -> m.licoes.any { it.conteudo != Conteudo.Familia } || dados.pessoas.any { it.foto != null } }
+        app.trilha.modulos.filter { m -> m.licoes.any { it.conteudo != Conteudo.Familia } || dados.pessoas.any { it.foto != null } }
     }
     val lista = rememberLazyListState(modulos.indexOfFirst { m -> m.licoes.any { it.id == proxima?.id } }.coerceAtLeast(0))
     Column(Modifier.fillMaxSize()) {

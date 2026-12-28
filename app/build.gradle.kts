@@ -21,8 +21,8 @@ android {
         applicationId = "br.com.appmafalda"
         minSdk = 30 // O Galaxy Tab S7 FE saiu de fábrica com Android 11.
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1"
     }
 
     signingConfigs {
@@ -50,7 +50,7 @@ android {
     testOptions.unitTests {
         isIncludeAndroidResources = true
         all {
-            it.maxParallelForks = 3
+            it.maxParallelForks = 4
             it.maxHeapSize = "2g"
             it.systemProperty("roborazzi.test.record", "true")
         }
