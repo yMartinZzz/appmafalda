@@ -1,15 +1,23 @@
 package br.com.appmafalda.conteudo
 
+import br.com.appmafalda.dominio.Categoria
 import br.com.appmafalda.dominio.Conteudo
 import br.com.appmafalda.dominio.Conversa
 import br.com.appmafalda.dominio.Ditado
 import br.com.appmafalda.dominio.Frase
+import br.com.appmafalda.dominio.Item
 import br.com.appmafalda.dominio.Licao
 import br.com.appmafalda.dominio.Modulo
 import br.com.appmafalda.dominio.Sequencia
 
 /** Módulo acrescentado pela família, e depois de qual módulo ele entra. */
 data class Extra(val depoisDe: String?, val modulo: Modulo)
+
+/** Um assunto do caça-palavras: figuras para nomear ou frases com uma palavra escondida. */
+data class TemaDeCaca(
+    val id: String, val titulo: String, val figura: String,
+    val itens: List<Item> = emptyList(), val frases: List<Frase> = emptyList(),
+)
 
 /**
  * O caminho completo. Começa por frases que servem no dia a dia (falar e pôr em ordem), que é o
@@ -21,6 +29,23 @@ class Trilha(extras: List<Extra> = emptyList()) {
         if (i < 0) lista + extra.modulo else lista.take(i + 1) + extra.modulo + lista.drop(i + 1)
     }
     val licoes: List<Licao> = modulos.flatMap { it.licoes }
+
+    /** Assuntos do caça-palavras. Os escritos pela família ganham um cartão próprio, logo depois das frases. */
+    fun temasDeCaca(familia: List<Item>): List<TemaDeCaca> {
+        fun frases(ms: List<Modulo>) = ms.flatMap { it.licoes }.mapNotNull { it.conteudo as? Conteudo.Frases }.flatMap { it.frases }
+        val daFamilia = modulos.filter { m -> m !in padrao }
+        fun figuras(id: String, titulo: String, figura: String, vararg categorias: Categoria) =
+            TemaDeCaca(id, titulo, figura, itens = Vocabulario.todos.filter { it.categoria in categorias })
+        return listOf(TemaDeCaca("frases", "Minhas frases", "ui_conversa", frases = frases(modulos - daFamilia.toSet()))) +
+            daFamilia.map { TemaDeCaca(it.id, it.titulo, it.figura, frases = frases(listOf(it))) } +
+            listOf(
+                TemaDeCaca("familia", "Minha família", "ui_familia", itens = familia),
+                figuras("bichos", "Bichos", "gato", Categoria.BICHOS),
+                figuras("comida", "Na cozinha", "queijo", Categoria.COMIDA),
+                figuras("casa", "Dentro de casa", "casa", Categoria.CASA, Categoria.ROUPA),
+                figuras("roca", "A roça", "trator", Categoria.ROCA),
+            )
+    }
 
     private val frases = licoes.mapNotNull { it.conteudo as? Conteudo.Frases }.flatMap { it.frases }.associateBy { "f:${it.id}" }
     private val conversas = licoes.mapNotNull { it.conteudo as? Conteudo.Conversas }.flatMap { it.conversas }.associateBy { "c:${it.id}" }
@@ -40,6 +65,7 @@ class Trilha(extras: List<Extra> = emptyList()) {
     /** O histórico pode citar treinos que saíram do caminho em versões novas. */
     fun tituloDe(licao: String): String = licoes.find { it.id == licao }?.titulo ?: when {
         licao == "relembrar" -> "Relembrar"
+        licao.startsWith("caca-") -> "Caça-palavras"
         licao.startsWith("vogais") -> "Vogais"
         licao.startsWith("frases") -> "Frases"
         else -> "Outro treino"

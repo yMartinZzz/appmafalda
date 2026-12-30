@@ -54,6 +54,7 @@ fun TelaTreino(app: EstadoDoApp, dados: Dados) {
                         is Exercicio.Nomear -> ExNomear(e, app.voz, if (dados.ajustes.microfone) app.repositorio else null, fim)
                         is Exercicio.Dizer -> ExDizer(e, app.voz, if (dados.ajustes.microfone) app.repositorio else null, fim)
                         is Exercicio.Ordenar -> ExOrdenar(e, app.voz, fim)
+                        is Exercicio.Cacar -> ExCacar(e, app.voz) { fim(null) }
                         is Exercicio.Tracar -> ExTracar(e, app.voz) { fim(null) }
                         is Exercicio.FalarJunto -> ExFalarJunto(e, app.voz) { fim(null) }
                         is Exercicio.Repetir -> ExRepetir(e, app.voz) { fim(null) }

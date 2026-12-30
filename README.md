@@ -9,6 +9,7 @@ Um treino de fala e leitura em português para tablet Android (feito para o Sams
 ## O que tem
 
 - **Treinar**: quase 70 treinos curtos. O caminho começa por frases que servem no mesmo dia (de manhã, na mesa, pedir ajuda): ouvir e repetir, montar a frase, montar a resposta para uma situação e falar. Conversas, ditados, sílabas e palavras vêm depois. O botão escolhe sozinho entre seguir o caminho e relembrar o que já está na época; em **Escolher treino**, qualquer assunto pode ser começado.
+- **Caça-palavras**: três níveis e vários assuntos. As palavras vêm das frases e figuras que ela treina, e cada quadro termina com ela falando.
 - **Quero falar**: quadro de comunicação. Um toque na figura fala a frase por ela ("Eu quero água, por favor").
 - **Minha família**: fotos, nomes e a voz gravada de cada pessoa, com treino dos nomes.
 - **Minha fazenda**: cada treino concluído traz um bicho ou objeto novo e um queijo.

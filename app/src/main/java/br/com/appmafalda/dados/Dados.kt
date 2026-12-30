@@ -6,6 +6,7 @@ import br.com.appmafalda.dominio.Figura
 import br.com.appmafalda.dominio.Item
 import br.com.appmafalda.dominio.Memoria
 import br.com.appmafalda.dominio.Montador
+import br.com.appmafalda.dominio.NivelDeCaca
 import kotlinx.serialization.Serializable
 
 /** Um parente ou amigo. Foto e gravação ficam só na memória interna do tablet. */
@@ -46,6 +47,7 @@ data class Ajustes(
     val microfone: Boolean = false,
     val tudoLiberado: Boolean = false,
     val minutosPorDia: Int = 30,
+    val nivelDoCaca: NivelDeCaca = NivelDeCaca.MEDIO,
 )
 
 @Serializable

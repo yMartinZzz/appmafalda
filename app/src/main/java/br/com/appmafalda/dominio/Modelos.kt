@@ -119,6 +119,9 @@ sealed interface Exercicio {
     /** Falar junto com o app sequências que a memória guarda "de cor". */
     data class FalarJunto(override val chave: String, val titulo: String, val itens: List<String>) : Exercicio
 
+    /** Achar no quadro de letras as palavras das figuras ou das frases. Não conta como acerto de fala. */
+    data class Cacar(override val chave: String, val palavras: List<PalavraEscondida>, val grade: Grade) : Exercicio
+
     /** Ouvir e repetir uma frase inteira. */
     data class Repetir(override val chave: String, val texto: String, val figura: Figura?) : Exercicio
 }
@@ -152,6 +155,8 @@ sealed interface Conteudo {
     data class Conversas(val conversas: List<Conversa>) : Conteudo
     data class Ditados(val ditados: List<Ditado>) : Conteudo
     data object Familia : Conteudo
+    /** Caça-palavras: no fim, fala o que achou (o nome da figura ou a frase inteira). */
+    data class Caca(val itens: List<Item>, val frases: List<Frase>, val nivel: NivelDeCaca) : Conteudo
     /** Treino montado na hora com o que já está na época de relembrar. */
     data class Revisao(val chaves: List<String>) : Conteudo
 }

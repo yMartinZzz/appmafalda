@@ -59,6 +59,7 @@ import br.com.appmafalda.dados.Pessoa
 import br.com.appmafalda.dominio.Conteudo
 import br.com.appmafalda.dominio.Fala
 import br.com.appmafalda.dominio.Figura
+import br.com.appmafalda.dominio.NivelDeCaca
 import br.com.appmafalda.som.Efeito
 import br.com.appmafalda.som.falar
 import kotlin.random.Random
@@ -106,6 +107,41 @@ fun TelaCaminho(app: EstadoDoApp, dados: Dados) = Fundo {
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- caça-palavras
+
+@Composable
+fun TelaCaca(app: EstadoDoApp, dados: Dados) = Fundo {
+    val temas = remember(dados) { app.temasDeCaca(dados) }
+    val nivel = dados.ajustes.nivelDoCaca
+    Column(Modifier.fillMaxSize()) {
+        Topo("Caça-palavras", { app.ir(Tela.Inicio) })
+        LazyVerticalGrid(
+            GridCells.Fixed(4), Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 32.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(20.dp), verticalArrangement = Arrangement.spacedBy(20.dp),
+        ) {
+            items(temas, key = { it.id }) { t ->
+                Cartao(Modifier.height(222.dp), onClick = { app.cacar(t) }) {
+                    Column(Modifier.padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        FiguraView(Figura.Desenho(t.figura), Modifier.size(120.dp))
+                        Spacer(Modifier.height(8.dp))
+                        TextoQueCabe(t.titulo, tamanho = Tamanho.Texto, peso = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 18.dp), Arrangement.spacedBy(20.dp)) {
+            NivelDeCaca.entries.forEach { n ->
+                BotaoGrande(
+                    n.titulo, Modifier.weight(1f), tamanho = Tamanho.Texto,
+                    cor = if (n == nivel) Cores.Azul else Cores.Cartao,
+                    corDoTexto = if (n == nivel) Color.White else Cores.Texto,
+                    borda = if (n == nivel) Cores.Azul else Cores.Borda,
+                ) { app.repositorio.mudar { it.copy(ajustes = it.ajustes.copy(nivelDoCaca = n)) } }
             }
         }
     }

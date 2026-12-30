@@ -20,7 +20,7 @@ UI = {
     "ajustes": "⚙️", "premio": "🧀", "voltar": "⬅️", "ouvir": "🔊", "ajuda": "💡", "microfone": "🎤",
     "sim": "👍", "nao": "👎", "descansar": "🛋️", "apagar": "🧽", "comer": "🍽️", "banheiro": "🚽",
     "ajudar": "🤝", "oi": "👋", "devagar": "🐢",
-    "manha": "🌄", "calendario": "📅", "dinheiro": "💵", "medica": "👩‍⚕️", "prato": "🍲",
+    "manha": "🌄", "calendario": "📅", "dinheiro": "💵", "medica": "👩‍⚕️", "prato": "🍲", "busca": "🔎",
 }
 
 

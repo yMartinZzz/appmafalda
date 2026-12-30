@@ -6,6 +6,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
@@ -18,6 +19,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import br.com.appmafalda.dados.Dados
 import br.com.appmafalda.dados.Pessoa
@@ -26,7 +28,9 @@ import br.com.appmafalda.dados.Sessao
 import br.com.appmafalda.dominio.Conteudo
 import br.com.appmafalda.dominio.Exercicio
 import br.com.appmafalda.dominio.Fala
+import br.com.appmafalda.dominio.Grade
 import br.com.appmafalda.dominio.Memoria
+import br.com.appmafalda.dominio.NivelDeCaca
 import br.com.appmafalda.dominio.Resultado
 import br.com.appmafalda.som.Efeito
 import br.com.appmafalda.som.EstadoDaVoz
@@ -127,9 +131,44 @@ abstract class TelaTestBase {
                 }
                 tela.onNodeWithTag("continuar").performClick()
             }
+            is Exercicio.Cacar -> {
+                conferirPistas(e)
+                // Metade tocando nas pontas, metade arrastando, como ela preferir.
+                e.grade.lugares.forEachIndexed { i, casas -> if (i % 2 == 0) tocarNasPontas(e, casas) else arrastar(e, casas) }
+                conferirPistas(e)
+                tela.onNodeWithTag("continuar").performClick()
+            }
             else -> tela.onNodeWithTag("continuar").performClick()
         }
         tela.waitForIdle()
+    }
+
+    private fun centro(g: Grade, casa: Int, tamanho: IntSize) = Offset(
+        (casa % g.colunas + .5f) * tamanho.width / g.colunas, (casa / g.colunas + .5f) * tamanho.height / g.linhas,
+    )
+
+    protected fun tocarNaCasa(e: Exercicio.Cacar, casa: Int) =
+        tela.onNodeWithTag("quadro").performTouchInput { down(centro(e.grade, casa, visibleSize)); up() }
+
+    protected fun tocarNasPontas(e: Exercicio.Cacar, casas: List<Int>) { tocarNaCasa(e, casas.first()); tocarNaCasa(e, casas.last()) }
+
+    protected fun arrastar(e: Exercicio.Cacar, casas: List<Int>) = tela.onNodeWithTag("quadro").performTouchInput {
+        down(centro(e.grade, casas.last(), visibleSize))
+        casas.reversed().drop(1).forEach { moveTo(centro(e.grade, it, visibleSize)) }
+        up()
+    }
+
+    /** Letras e pistas grandes o bastante, e nada fora da tela. */
+    private fun conferirPistas(e: Exercicio.Cacar) {
+        val area = tela.onNodeWithTag("atividade").fetchSemanticsNode().boundsInRoot
+        val quadro = tela.onNodeWithTag("quadro").fetchSemanticsNode().boundsInRoot
+        with(tela.density) {
+            assertTrue("letra pequena: $quadro", quadro.height / e.grade.linhas >= 68.dp.toPx() && quadro.width / e.grade.colunas >= 68.dp.toPx())
+            e.palavras.indices.forEach { i ->
+                val b = tela.onNodeWithTag("pista:$i").fetchSemanticsNode().boundsInRoot
+                assertTrue("pista $i: $b em $area", b.height >= 72.dp.toPx() && b.width >= 300.dp.toPx() && b.bottom <= area.bottom && b.right <= area.right + 1)
+            }
+        }
     }
 
     /** Nenhuma peça pode ficar cortada, espremida ou cair embaixo do botão de ajuda. */
@@ -262,6 +301,92 @@ class TiposDeExercicioTest : TelaTestBase() {
         repeat(3) { resolver() }
         foto("11-letra-inicial")
     }
+}
+
+class CacaPalavrasTelaTest : TelaTestBase() {
+    @Test
+    fun `todo tema em todo nivel pode ser concluido, tambem com a letra maior`() {
+        comFamilia()
+        repo.mudar { d -> d.copy(ajustes = d.ajustes.copy(escala = 1.12f)) }
+        abrir()
+        NivelDeCaca.entries.forEach { n ->
+            repo.mudar { d -> d.copy(ajustes = d.ajustes.copy(nivelDoCaca = n)) }
+            app.temasDeCaca(repo.dados.value).forEach { t ->
+                app.cacar(t)
+                tela.waitForIdle()
+                assertEquals("${t.id} $n", Tela.Treino, app.tela)
+                terminarTreino()
+                assertTrue("${t.id} $n", app.tela is Tela.Fim)
+            }
+        }
+        assertEquals("Caça-palavras", app.trilha.tituloDe(repo.dados.value.sessoes.last().licao))
+    }
+
+    @Test
+    fun `do inicio ao fim, com engano e ajuda, e so a fala conta`() {
+        repo.mudar { d -> d.copy(memorias = listOf("quero-cafe", "quero-agua", "estou-fome").associate { "f:$it" to Memoria(2) }) }
+        abrir()
+        tela.onNodeWithText("Caça-palavras").performClick()
+        foto("50-caca-temas")
+        tela.onNodeWithText("Difícil").performClick()
+        assertEquals(NivelDeCaca.DIFICIL, repo.dados.value.ajustes.nivelDoCaca)
+        avancarRelogio()
+        tela.onNodeWithText("Minhas frases").performClick()
+        tela.waitForIdle()
+        val e = app.treino!!.atual as Exercicio.Cacar
+        foto("51-caca-inicio")
+
+        // Um engano não conta, não trava e não apaga nada.
+        val vazia = e.grade.letras.indices.first { c -> e.grade.lugares.none { c in it } }
+        val longe = e.grade.letras.indices.last { c -> e.grade.achar(vazia, c) == null && e.grade.distancia(vazia, c) > 1 }
+        tocarNaCasa(e, vazia); tocarNaCasa(e, longe)
+        tela.onNodeWithText("Quase! Tente de novo.").assertIsDisplayed()
+        tocarNaCasa(e, longe) // desmarca
+
+        // A pista fala a situação; a ajuda, a palavra. Depois acende a primeira letra e a palavra toda.
+        tela.onNodeWithTag("pista:1").performClick()
+        assertEquals(Fala.Texto(e.palavras[1].dica), voz.ditas.last())
+        repeat(2) { avancarRelogio(); tela.onNodeWithTag("ajuda").performClick() }
+        assertEquals(e.palavras[1].fala, voz.ditas.last())
+        foto("52-caca-primeira-letra")
+        avancarRelogio(); tela.onNodeWithTag("ajuda").performClick()
+        tocarNasPontas(e, e.grade.lugares[1])
+        assertEquals("ao achar, volta à frase inteira", Fala.Texto(e.palavras[1].frase!!), voz.ditas.last())
+        tocarNaCasa(e, e.grade.lugares[0].first())
+        foto("53-caca-achou-uma")
+        tocarNaCasa(e, e.grade.lugares[0].first())
+        assertTrue("achar no quadro não é falar", app.treino!!.resultados.isEmpty())
+        resolverRestantes(e, setOf(1))
+        foto("54-caca-achou-todas")
+        tela.onNodeWithTag("continuar").performClick()
+        tela.waitForIdle()
+
+        val falas = app.treino!!.fila.drop(1)
+        assertEquals(3, falas.size)
+        assertTrue(falas.all { it is Exercicio.Dizer && e.palavras.any { p -> p.chave == it.chave } })
+        foto("55-caca-falar")
+        terminarTreino()
+        assertEquals(1, repo.dados.value.sessoes.size)
+        assertEquals("dia-1", app.sugestao(repo.dados.value).id)
+    }
+
+    @Test
+    fun `figuras e nivel facil`() {
+        comFamilia()
+        abrir()
+        fun ver(tema: String, nivel: NivelDeCaca, nome: String) {
+            repo.mudar { d -> d.copy(ajustes = d.ajustes.copy(nivelDoCaca = nivel), memorias = mapOf("p:gato" to Memoria(3), "p:vaca" to Memoria(2))) }
+            app.cacar(app.temasDeCaca(repo.dados.value).first { it.id == tema })
+            tela.waitForIdle()
+            foto(nome)
+        }
+        ver("bichos", NivelDeCaca.FACIL, "56-caca-facil")
+        ver("bichos", NivelDeCaca.MEDIO, "57-caca-medio")
+        ver("comida", NivelDeCaca.DIFICIL, "58-caca-dificil")
+    }
+
+    private fun resolverRestantes(e: Exercicio.Cacar, menos: Set<Int>) =
+        e.grade.lugares.forEachIndexed { i, casas -> if (i !in menos) tocarNasPontas(e, casas) }
 }
 
 class NavegacaoTest : TelaTestBase() {

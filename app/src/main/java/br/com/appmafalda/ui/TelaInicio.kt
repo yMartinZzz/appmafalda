@@ -82,12 +82,13 @@ fun TelaInicio(app: EstadoDoApp, dados: Dados, hora: Int = LocalTime.now().hour)
                         Texto(sugestao.titulo, cor = Cores.QueijoClaro)
                     }
                 }
-                Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     val linha = Modifier.fillMaxWidth().weight(1f)
                     Atalho("Quero falar", "conversa", linha) { app.ir(Tela.Falar) }
                     Atalho("Minha família", "familia", linha) { app.ir(Tela.Familia) }
                     Atalho("Minha fazenda", "fazenda", linha) { app.ir(Tela.Fazenda) }
                     Atalho("Escolher treino", "caminho", linha) { app.ir(Tela.Caminho) }
+                    Atalho("Caça-palavras", "busca", linha) { app.ir(Tela.Caca) }
                 }
             }
         }
@@ -101,7 +102,7 @@ private fun Atalho(texto: String, icone: String, modifier: Modifier, onClick: ()
             Modifier.fillMaxSize().padding(horizontal = 32.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(28.dp),
         ) {
-            Icone(icone, 92.dp)
+            Icone(icone, 80.dp)
             Texto(texto, tamanho = Tamanho.Botao, alinhamento = TextAlign.Start)
         }
     }

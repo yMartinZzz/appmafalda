@@ -7,10 +7,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import br.com.appmafalda.conteudo.Fazenda
 import br.com.appmafalda.conteudo.ItemDaFazenda
+import br.com.appmafalda.conteudo.TemaDeCaca
 import br.com.appmafalda.conteudo.Trilha
 import br.com.appmafalda.dados.Dados
 import br.com.appmafalda.dados.Repositorio
 import br.com.appmafalda.dados.Sessao
+import br.com.appmafalda.dominio.CacaPalavras
 import br.com.appmafalda.dominio.Conteudo
 import br.com.appmafalda.dominio.Exercicio
 import br.com.appmafalda.dominio.Licao
@@ -25,6 +27,7 @@ import kotlin.random.Random
 sealed interface Tela {
     data object Inicio : Tela
     data object Caminho : Tela
+    data object Caca : Tela
     data object Falar : Tela
     data object Familia : Tela
     data object Fazenda : Tela
@@ -83,9 +86,11 @@ class EstadoDoApp(
         tela = destino
     }
 
+    private fun familiaComFoto(d: Dados) = d.pessoas.filter { it.foto != null }.map { it.comoItem() }
+
     private fun montador(d: Dados = dados) = Montador(
         trilha = trilha,
-        familia = d.pessoas.filter { it.foto != null }.map { it.comoItem() },
+        familia = familiaComFoto(d),
         forca = { d.memorias[it]?.forca ?: 0 },
         maximoDeOpcoes = d.ajustes.maximoDeOpcoes,
         sorteio = sorteio,
@@ -124,6 +129,15 @@ class EstadoDoApp(
     }
 
     fun treinarFamilia() = comecar(trilha.licoes.first { it.conteudo == Conteudo.Familia })
+
+    /** Só os assuntos com palavras suficientes para o nível escolhido. */
+    fun temasDeCaca(d: Dados): List<TemaDeCaca> = trilha.temasDeCaca(familiaComFoto(d)).filter { t ->
+        val textos = t.itens.map { it.texto } + t.frases.map { it.lacuna }
+        textos.map { it.lowercase() }.distinct().count { CacaPalavras.serve(it, d.ajustes.nivelDoCaca) } >= CacaPalavras.MINIMO + 1
+    }
+
+    fun cacar(t: TemaDeCaca) =
+        comecar(Licao("caca-${t.id}", "Caça-palavras", t.figura, Conteudo.Caca(t.itens, t.frases, dados.ajustes.nivelDoCaca)))
 
     fun comecar(l: Licao) {
         val exercicios = montador().montar(l.conteudo)

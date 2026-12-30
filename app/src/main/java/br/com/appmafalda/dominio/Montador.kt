@@ -37,6 +37,7 @@ class Montador(
         is Conteudo.Ditados -> conteudo.ditados.flatMap(::ditado)
         Conteudo.Familia -> familia()
         is Conteudo.Revisao -> revisao(conteudo.chaves)
+        is Conteudo.Caca -> caca(conteudo)
     }
 
     private fun palavras(itens: List<Item>): List<Exercicio> = buildList {
@@ -184,6 +185,31 @@ class Montador(
         validas.shuffled(sorteio).forEach { add(relembrarFalando(it)) }
         validas.mapNotNull(::item).filter { it.silabas.size in 2..3 && forca(it.chave) >= 2 && it.categoria != Categoria.FAMILIA }
             .take(2).forEach { add(ordenarSilabas(it)) }
+    }
+
+    /**
+     * Passatempo sozinho não mostrou melhora da fala (docs/PEDAGOGIA.md), então cada quadro usa o que
+     * ela treina e termina com ela falando. Metade das palavras são as que ainda estão fracas.
+     */
+    private fun caca(c: Conteudo.Caca): List<Exercicio> {
+        fun aVista(chave: String) = c.nivel == NivelDeCaca.FACIL || (c.nivel == NivelDeCaca.MEDIO && forca(chave) == 0)
+        val candidatas = c.itens.map { PalavraEscondida(it.chave, it.texto, it.figura, "", it.dica, it.fala, null, aVista(it.chave)) } +
+            c.frases.map { f ->
+                PalavraEscondida(
+                    f.chave, f.lacuna, null, f.texto.replaceFirst(f.lacuna, "____"), f.situacao, Fala.Texto(f.lacuna), f.texto, aVista(f.chave),
+                )
+            }
+        val sorteadas = candidatas.shuffled(sorteio)
+        val fracas = sorteadas.filter { forca(it.chave) in 1..3 }.take(c.nivel.palavras / 2)
+        val palavras = CacaPalavras.escolher((fracas + sorteadas).distinctBy { it.texto.lowercase() }, c.nivel).shuffled(sorteio)
+        if (palavras.size < CacaPalavras.MINIMO) return emptyList()
+        val grade = CacaPalavras.montar(palavras.map { it.texto }, c.nivel, sorteio) ?: return emptyList()
+        return buildList {
+            add(Exercicio.Cacar("caca", palavras, grade))
+            palavras.sortedBy { forca(it.chave) }.take(3).forEach { p ->
+                add(c.frases.find { it.chave == p.chave }?.let(::dizer) ?: Exercicio.Nomear(p.chave, c.itens.first { it.chave == p.chave }))
+            }
+        }
     }
 
     private fun relembrar(chave: String): Exercicio =
