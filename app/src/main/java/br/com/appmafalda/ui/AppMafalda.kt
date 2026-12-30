@@ -18,6 +18,7 @@ fun AppMafalda(app: EstadoDoApp) {
         when (val t = app.tela) {
             Tela.Inicio -> TelaInicio(app, dados)
             Tela.Caminho -> TelaCaminho(app, dados)
+            Tela.Jogos -> TelaJogos(app)
             Tela.Caca -> TelaCaca(app, dados)
             Tela.Falar -> TelaFalar(app)
             Tela.Familia -> TelaFamilia(app, dados)

@@ -21,8 +21,8 @@ android {
         applicationId = "br.com.appmafalda"
         minSdk = 30 // O Galaxy Tab S7 FE saiu de fábrica com Android 11.
         targetSdk = 36
-        versionCode = 3
-        versionName = "1.2"
+        versionCode = 4
+        versionName = "1.3"
     }
 
     signingConfigs {

@@ -2,6 +2,7 @@ package br.com.appmafalda.dominio
 
 import br.com.appmafalda.conteudo.Letras
 import br.com.appmafalda.conteudo.Trilha
+import br.com.appmafalda.conteudo.Verbos
 import br.com.appmafalda.conteudo.Vocabulario
 import br.com.appmafalda.dominio.Exercicio.Escolha
 import kotlin.random.Random
@@ -25,7 +26,8 @@ class Montador(
 
     /** O que pode voltar em "Relembrar". Letras soltas ficam de fora: só aparecem se ela escolher o treino. */
     fun conhece(chave: String): Boolean =
-        item(chave) != null || trilha.frase(chave) != null || trilha.conversa(chave) != null || trilha.ditado(chave) != null
+        item(chave) != null || trilha.frase(chave) != null || trilha.conversa(chave) != null || trilha.ditado(chave) != null ||
+            Verbos.porChave(chave) != null
 
     fun montar(conteudo: Conteudo): List<Exercicio> = when (conteudo) {
         is Conteudo.Letras -> letras(conteudo.letras)
@@ -38,6 +40,7 @@ class Montador(
         Conteudo.Familia -> familia()
         is Conteudo.Revisao -> revisao(conteudo.chaves)
         is Conteudo.Caca -> caca(conteudo)
+        is Conteudo.Verbos -> verbos(conteudo.verbos)
     }
 
     private fun palavras(itens: List<Item>): List<Exercicio> = buildList {
@@ -188,6 +191,93 @@ class Montador(
     }
 
     /**
+     * Segue os passos da terapia centrada no verbo (docs/PEDAGOGIA.md): achar quem faz e o quê, duas
+     * vezes; esticar a frase com "onde", "quando" ou "com o quê"; julgar se uma frase faz sentido;
+     * montar a frase inteira; e, no fim, dizer uma sem as opções à vista.
+     */
+    private fun verbos(verbos: List<Verbo>): List<Exercicio> = buildList {
+        val cenas = verbos.associateWith { it.cenas.random(sorteio) }
+        verbos.forEach { v ->
+            addAll(quemFaz(v))
+            add(esticar(v, cenas.getValue(v)))
+        }
+        // Sempre há uma frase absurda no treino: além de fazer pensar, costuma fazer rir.
+        val sentido = verbos.indices.map { it % 2 == 0 }.shuffled(sorteio)
+        verbos.forEachIndexed { i, v -> add(fazSentido(v, cenas.getValue(v), sentido[i])) }
+        cenas.entries.shuffled(sorteio).forEach { (v, c) -> add(montarCena(v, c)) }
+        cenas.entries.shuffled(sorteio).forEach { (v, c) -> add(dizer(v, c)) }
+    }
+
+    /** Dois exercícios com gente diferente: "Quem planta?" e "Quem mais planta?". No segundo entra alguém da família. */
+    private fun quemFaz(v: Verbo): List<Exercicio.QuemFaz> {
+        val atores = v.atores.shuffled(sorteio)
+        val metade = (atores.size + 1) / 2
+        val parente = familia.shuffled(sorteio).take(1).map { Ator(Peca(it.texto, it.figura), v.gente) }
+        return listOf(
+            quemFaz(v, "Quem ${v.forma}?", atores.take(metade)),
+            quemFaz(v, "Quem mais ${v.forma}?", parente + atores.drop(metade)),
+        )
+    }
+
+    /** Verbo novo: duas respostas servem e ela escolhe a sua. Verbo conhecido: só uma serve. */
+    private fun quemFaz(v: Verbo, pergunta: String, atores: List<Ator>): Exercicio.QuemFaz {
+        val opcoes = maximoDeOpcoes.coerceIn(2, 4)
+        val certas = if (opcoes > 2 && forca(v.chave) < 2) 2 else 1
+        fun coisas(a: Ator): List<Exercicio.QuemFaz.Coisa> {
+            val servem = a.oQue.shuffled(sorteio).take(certas)
+            return (servem.map { Exercicio.QuemFaz.Coisa(it, true) } +
+                v.naoOQue.shuffled(sorteio).take(opcoes - servem.size).map { Exercicio.QuemFaz.Coisa(it, false) }).shuffled(sorteio)
+        }
+        val servem = atores.take(certas).map { Exercicio.QuemFaz.Candidato(it.quem, coisas(it)) }
+        val naoServem = v.naoQuem.shuffled(sorteio).take(opcoes - servem.size).map { Exercicio.QuemFaz.Candidato(it, emptyList()) }
+        return Exercicio.QuemFaz(v.chave, v.forma, pergunta, (servem + naoServem).shuffled(sorteio))
+    }
+
+    private fun esticar(v: Verbo, c: Cena): Escolha = escolhaDeTexto(
+        chave = v.chave,
+        instrucao = c.pergunta,
+        falas = listOf(Fala.Texto(v.frase(c.quem, c.oQue)), Fala.Pausa(300), Fala.Texto(c.pergunta)),
+        estimulo = Estimulo("${v.frase(c.quem, c.oQue)} ____", c.quem.figura),
+        certa = c.complemento,
+        erradas = c.erradas,
+        falaCerta = listOf(Fala.Texto(v.frase(c))),
+    ).copy(textoCerto = v.frase(c))
+
+    private fun fazSentido(v: Verbo, c: Cena, sentido: Boolean): Escolha {
+        val certa = v.frase(c.quem, c.oQue)
+        val frase = when {
+            sentido -> certa
+            sorteio.nextBoolean() -> v.frase(v.naoQuem.random(sorteio), c.oQue)
+            else -> v.frase(c.quem, v.naoOQue.random(sorteio))
+        }
+        // Como numa conversa: "A cadeira bebe café?" "Não, a avó bebe café."
+        val resposta = "${if (sentido) "Sim" else "Não"}, ${certa.replaceFirstChar(Char::lowercase)}"
+        return Escolha(
+            v.chave, "Faz sentido?", listOf(Fala.Texto(frase), Fala.Pausa(300), Fala.Texto("Faz sentido?")), Estimulo(frase),
+            // Sempre no mesmo lugar: aqui o que se treina é a frase, não achar o botão.
+            opcoes = listOf("Sim", "Não").map { Opcao(texto = it, fala = Fala.Texto(it)) }, certa = if (sentido) 0 else 1,
+            falaCerta = listOf(Fala.Texto(resposta)), textoCerto = resposta,
+        )
+    }
+
+    private fun montarCena(v: Verbo, c: Cena): Exercicio.Ordenar {
+        val partes = listOf(c.quem.texto, v.forma, c.oQue.texto, c.complemento)
+        val sobras = listOf(v.naoOQue.random(sorteio), v.naoQuem.random(sorteio)).map { it.texto }.take(if (forca(v.chave) >= 2) 2 else 1)
+        val aoContrario = "${c.complemento.replaceFirstChar(Char::uppercase)}, ${v.frase(c.quem, c.oQue).replaceFirstChar(Char::lowercase)}"
+        return Exercicio.Ordenar(
+            v.chave, "Monte a frase", c.quem.figura, partes, embaralhar(partes + sobras), Fala.Texto(v.frase(c)),
+            pista = "Quem ${v.forma} o quê? ${c.pergunta}", texto = v.frase(c),
+            outrasOrdens = listOf(OutraOrdem(listOf(c.complemento, c.quem.texto, v.forma, c.oQue.texto), aoContrario)),
+        )
+    }
+
+    /** Verbo firme: nem a figura ajuda. Qualquer frase dela serve; a do app é só um exemplo. */
+    private fun dizer(v: Verbo, c: Cena) = Exercicio.Dizer(
+        v.chave, "Fale uma frase inteira. Quem ${v.forma} o quê?", v.frase(c), comecoDaFrase(v.frase(c)),
+        c.quem.figura.takeIf { forca(v.chave) < 3 },
+    )
+
+    /**
      * Passatempo sozinho não mostrou melhora da fala (docs/PEDAGOGIA.md), então cada quadro usa o que
      * ela treina e termina com ela falando. Metade das palavras são as que ainda estão fracas.
      */
@@ -216,12 +306,14 @@ class Montador(
         item(chave)?.let(::ouvirETocar)
             ?: trilha.frase(chave)?.let(::montarResposta)
             ?: trilha.conversa(chave)?.let(::responder)
+            ?: Verbos.porChave(chave)?.let { quemFaz(it).first() }
             ?: ditado(trilha.ditado(chave)!!).first()
 
     private fun relembrarFalando(chave: String): Exercicio =
         item(chave)?.let { Exercicio.Nomear(chave, it) }
             ?: trilha.frase(chave)?.let(::dizer)
             ?: trilha.conversa(chave)?.let(::dizer)
+            ?: Verbos.porChave(chave)?.let { dizer(it, it.cenas.random(sorteio)) }
             ?: ditado(trilha.ditado(chave)!!).last()
 
     // ---- exercícios ----
@@ -406,6 +498,11 @@ class Montador(
                 val errada = e.opcoes.filter { it !== certa }.random(sorteio)
                 val novas = listOf(certa, errada).shuffled(sorteio)
                 e.copy(opcoes = novas, certa = novas.indexOfFirst { it === certa })
+            }
+            e is Exercicio.QuemFaz -> {
+                fun <T> duas(lista: List<T>, serve: (T) -> Boolean) =
+                    listOf(lista.filter(serve).random(sorteio), lista.filterNot(serve).random(sorteio)).shuffled(sorteio)
+                e.copy(quem = duas(e.quem) { it.serve }.map { c -> if (c.serve) c.copy(oQue = duas(c.oQue) { it.serve }) else c })
             }
             e is Exercicio.Ordenar && e.pista != null -> {
                 val sobram = e.partes.toMutableList()

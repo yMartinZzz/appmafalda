@@ -36,7 +36,7 @@ object Revisao {
     }
 
     /** Parentes, depois frases (o que ela mais gosta e mais usa), depois o resto. */
-    private fun prioridade(chave: String) = when (chave.substringBefore(':')) { "g" -> 0; "f", "c" -> 1; else -> 2 }
+    private fun prioridade(chave: String) = when (chave.substringBefore(':')) { "g" -> 0; "f", "c", "v" -> 1; else -> 2 }
 
     /** Chaves na época de relembrar: por prioridade e, em cada grupo, as mais fracas. */
     fun paraRelembrar(memorias: Map<String, Memoria>, hoje: Long, conhecida: (String) -> Boolean): List<String> =

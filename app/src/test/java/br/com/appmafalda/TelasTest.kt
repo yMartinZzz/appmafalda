@@ -13,6 +13,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -138,9 +139,27 @@ abstract class TelaTestBase {
                 conferirPistas(e)
                 tela.onNodeWithTag("continuar").performClick()
             }
+            is Exercicio.QuemFaz -> {
+                if (errarPrimeiro) {
+                    tela.onAllNodesWithTag("nao-serve")[0].performClick()
+                    tela.onNodeWithText("Quase! Vamos de novo.").assertIsDisplayed()
+                    avancarRelogio()
+                }
+                repeat(2) { conferirCartoes(); tela.onAllNodesWithTag("serve")[0].performClick(); avancarRelogio() }
+                tela.onNodeWithTag("continuar").performClick()
+            }
             else -> tela.onNodeWithTag("continuar").performClick()
         }
         tela.waitForIdle()
+    }
+
+    /** Cartões grandes o bastante para uma mão trêmula, e inteiros na tela. */
+    private fun conferirCartoes() {
+        val area = tela.onNodeWithTag("atividade").fetchSemanticsNode().boundsInRoot
+        (tela.onAllNodesWithTag("serve").fetchSemanticsNodes() + tela.onAllNodesWithTag("nao-serve").fetchSemanticsNodes()).forEach { n ->
+            val b = n.boundsInRoot
+            with(tela.density) { assertTrue("$b em $area", b.width >= 200.dp.toPx() && b.height >= 180.dp.toPx() && b.bottom <= area.bottom + 1 && b.right <= area.right + 1) }
+        }
     }
 
     private fun centro(g: Grade, casa: Int, tamanho: IntSize) = Offset(
@@ -326,6 +345,7 @@ class CacaPalavrasTelaTest : TelaTestBase() {
     fun `do inicio ao fim, com engano e ajuda, e so a fala conta`() {
         repo.mudar { d -> d.copy(memorias = listOf("quero-cafe", "quero-agua", "estou-fome").associate { "f:$it" to Memoria(2) }) }
         abrir()
+        tela.onNodeWithText("Jogos").performClick()
         tela.onNodeWithText("Caça-palavras").performClick()
         foto("50-caca-temas")
         tela.onNodeWithText("Difícil").performClick()
@@ -387,6 +407,93 @@ class CacaPalavrasTelaTest : TelaTestBase() {
 
     private fun resolverRestantes(e: Exercicio.Cacar, menos: Set<Int>) =
         e.grade.lugares.forEachIndexed { i, casas -> if (i !in menos) tocarNasPontas(e, casas) }
+}
+
+class QuemFazTelaTest : TelaTestBase() {
+    @Test
+    fun `do inicio ao fim, pelos jogos`() {
+        comFamilia()
+        abrir()
+        foto("60-inicio")
+        tela.onNodeWithText("Jogos").performClick()
+        foto("61-jogos")
+        tela.onNodeWithText("Quem faz o quê?").performClick()
+        tela.waitForIdle()
+        assertEquals("quemfaz-1", app.treino!!.licao.id)
+        val total = app.treino!!.fila.size
+        foto("62-quem")
+
+        // Toque duplo: o segundo não pode escolher a coisa que apareceu embaixo do dedo.
+        val e = app.treino!!.atual as Exercicio.QuemFaz
+        tela.onAllNodesWithTag("serve")[0].performClick()
+        val escolhido = e.quem.first { it.serve }
+        assertEquals(Fala.Texto("${escolhido.peca.texto} ${e.forma} o quê?"), voz.ditas.last())
+        val posicao = e.quem.indexOf(escolhido)
+        tela.onAllNodesWithTag(if (escolhido.oQue[posicao].serve) "serve" else "nao-serve")[escolhido.oQue.take(posicao).count { it.serve == escolhido.oQue[posicao].serve }].performClick()
+        tela.onNodeWithText("${escolhido.peca.texto} ${e.forma} o quê?").assertIsDisplayed()
+        assertEquals(0, tela.onAllNodesWithText("Quase! Vamos de novo.").fetchSemanticsNodes().size)
+        foto("63-o-que")
+        avancarRelogio()
+
+        // Um engano só apaga o cartão; a frase certa vem inteira no fim.
+        tela.onAllNodesWithTag("nao-serve")[0].performClick()
+        foto("64-quase")
+        tela.onAllNodesWithTag("serve")[0].performClick()
+        assertEquals(Fala.Texto("${escolhido.peca.texto} ${e.forma} ${escolhido.oQue.first { it.serve }.peca.texto}"), voz.ditas.last())
+        foto("65-frase")
+        tela.onNodeWithTag("continuar").performClick()
+        tela.waitForIdle()
+        assertEquals("um deslize não faz o exercício voltar", total, app.treino!!.fila.size)
+
+        val vistos = mutableSetOf<String>()
+        while (app.tela == Tela.Treino) {
+            val a = app.treino!!.atual!!
+            val tipo = if (a is Exercicio.Escolha) a.instrucao.filter(Char::isLetter) else a::class.simpleName!!
+            if (vistos.add(tipo)) foto("66-$tipo")
+            if (a is Exercicio.Escolha) {
+                tela.onNodeWithTag("certa").performClick()
+                tela.onNodeWithText(a.textoCerto!!.uppercase()).assertIsDisplayed()
+                if (vistos.add("$tipo-certo")) foto("67-$tipo-certo")
+                tela.onNodeWithTag("continuar").performClick()
+                tela.waitForIdle()
+            } else resolver()
+        }
+        assertEquals(setOf("v:bebe", "v:come"), repo.dados.value.memorias.keys)
+        assertEquals("verbo bebe", app.trilha.textoDe("v:bebe"))
+    }
+
+    @Test
+    fun `depois do ultimo treino voltam os verbos mais fracos`() {
+        val verbos = app.trilha.licoes.filter { it.conteudo is Conteudo.Verbos }
+        repo.mudar { d ->
+            d.copy(
+                licoesFeitas = verbos.map { it.id }.toSet(),
+                memorias = verbos.flatMap { (it.conteudo as Conteudo.Verbos).verbos }.associate { it.chave to Memoria(if (it.id in setOf("faz", "abre")) 1 else 4) },
+            )
+        }
+        abrir()
+        app.quemFaz()
+        assertEquals(setOf("v:faz", "v:abre"), app.treino!!.fila.map { it.chave }.toSet())
+        assertEquals("Quem faz o quê?", app.trilha.tituloDe(app.treino!!.licao.id))
+    }
+
+    @Test
+    fun `tudo cabe com a letra maior, verbos firmes e enganos`() {
+        comFamilia()
+        val verbos = app.trilha.licoes.filter { it.conteudo is Conteudo.Verbos }
+        val chaves = verbos.flatMap { l -> (l.conteudo as Conteudo.Verbos).verbos.map { it.chave } }
+        repo.mudar { d -> d.copy(ajustes = d.ajustes.copy(escala = 1.12f), memorias = chaves.associateWith { Memoria(4) }) }
+        abrir()
+        app.ir(Tela.Jogos)
+        foto("68-jogos-letra-maior")
+        verbos.forEach { l ->
+            app.comecar(l)
+            tela.waitForIdle()
+            foto("69-letra-maior-${l.id}")
+            resolver(errarPrimeiro = true)
+            terminarTreino()
+        }
+    }
 }
 
 class NavegacaoTest : TelaTestBase() {

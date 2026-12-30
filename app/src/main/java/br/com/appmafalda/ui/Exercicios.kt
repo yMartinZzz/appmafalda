@@ -67,7 +67,7 @@ import br.com.appmafalda.som.Gravador
 import br.com.appmafalda.som.falar
 import kotlinx.coroutines.delay
 
-private val elogios = listOf("Muito bem!", "Isso mesmo!", "Que beleza!", "Perfeito!", "Ótimo!", "Acertou!")
+internal val elogios = listOf("Muito bem!", "Isso mesmo!", "Que beleza!", "Perfeito!", "Ótimo!", "Acertou!")
 
 private fun emDuasLinhas(texto: String): String {
     val i = texto.lastIndexOf(". ")
@@ -76,7 +76,7 @@ private fun emDuasLinhas(texto: String): String {
 
 /** Estrutura de todo exercício: instrução curta em cima, atividade no meio, um botão embaixo. */
 @Composable
-private fun Moldura(
+internal fun Moldura(
     instrucao: String,
     ouvir: (() -> Unit)?,
     rodape: @Composable () -> Unit,
@@ -99,7 +99,7 @@ private fun Continuar(texto: String = "Continuar", onClick: () -> Unit) =
 
 /** Depois de acertar: elogio e um botão. Nada avança sozinho; ela é quem dita o ritmo. */
 @Composable
-private fun Acertou(elogio: String, seguir: () -> Unit) = Row(
+internal fun Acertou(elogio: String, seguir: () -> Unit) = Row(
     Modifier.fillMaxWidth(), Arrangement.spacedBy(28.dp), Alignment.CenterVertically,
 ) {
     Icone("sim", 80.dp)
@@ -196,7 +196,7 @@ fun ExEscolha(e: Exercicio.Escolha, voz: Falante, fim: (Resultado?) -> Unit) {
         },
     ) {
         AoLadoDaFigura(e.estimulo?.figura) {
-            e.estimulo?.texto?.let { TextoQueCabe(treinado(it), Modifier.weight(.8f).wrapContentHeight(), linhas = 3) }
+            (e.textoCerto.takeIf { acertou } ?: e.estimulo?.texto)?.let { TextoQueCabe(treinado(it), Modifier.weight(.8f).wrapContentHeight(), linhas = 3) }
             val letras = e.opcoes.all { (it.texto?.length ?: 2) == 1 }
             val empilhar = !letras && (e.estimulo?.figura != null || e.opcoes.any { (it.texto?.length ?: 0) > 12 })
             if (empilhar) {

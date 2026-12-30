@@ -20,7 +20,12 @@ UI = {
     "ajustes": "⚙️", "premio": "🧀", "voltar": "⬅️", "ouvir": "🔊", "ajuda": "💡", "microfone": "🎤",
     "sim": "👍", "nao": "👎", "descansar": "🛋️", "apagar": "🧽", "comer": "🍽️", "banheiro": "🚽",
     "ajudar": "🤝", "oi": "👋", "devagar": "🐢",
-    "manha": "🌄", "calendario": "📅", "dinheiro": "💵", "medica": "👩‍⚕️", "prato": "🍲", "busca": "🔎",
+    "manha": "🌄", "calendario": "📅", "dinheiro": "💵", "medica": "👩‍⚕️", "prato": "🍲", "busca": "🔎", "jogos": "🧩",
+}
+# Gente e coisas das frases de Verbos.kt que não são palavras do vocabulário.
+CENAS = {
+    "avo_ela": "👵", "avo_ele": "👴", "fazendeira": "👩‍🌾", "fazendeiro": "👨‍🌾", "professora": "👩‍🏫",
+    "calca": "👖", "carta": "✉️", "jornal": "📰", "lenha": "🪵", "suco": "🧃",
 }
 
 
@@ -39,9 +44,9 @@ def figuras(pacote: Path):
         velho.unlink()
     kt = (MAIN / "java/br/com/appmafalda/conteudo/Vocabulario.kt").read_text()
     palavras = re.findall(r'^\s+p\("(\w+)", "[^"]+", "([^"]+)"', kt, re.M)
-    for nome, emoji in palavras + [(f"ui_{k}", v) for k, v in UI.items()]:
+    for nome, emoji in palavras + [(f"ui_{k}", v) for k, v in UI.items()] + list(CENAS.items()):
         (destino / f"{nome}.webp").write_bytes(arquivo(pacote / "assets", emoji).read_bytes())
-    print(len(palavras), "palavras,", len(UI), "ícones")
+    print(len(palavras), "palavras,", len(UI) + len(CENAS), "ícones e figuras")
 
     # Ícone do app: o gato, dentro da área segura do ícone adaptável.
     gato = Image.open(arquivo(pacote / "assets", "🐈")).convert("RGBA").resize((236, 236), Image.LANCZOS)

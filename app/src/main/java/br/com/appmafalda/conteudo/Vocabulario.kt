@@ -51,7 +51,7 @@ object Vocabulario {
         p("zebra", "ze-bra", "🦓", "É parecida com cavalo, com listras.")
 
         categoria = COMIDA
-        p("queijo", "quei-jo", "🧀", "É feito com leite e vai bem com goiabada..")
+        p("queijo", "quei-jo", "🧀", "É feito com leite e vai bem com goiabada.")
         p("leite", "lei-te", "🥛", "A gente tira da vaca.")
         p("cafe", "ca-fé", "☕", "Bebida preta e quente, de manhã cedo.")
         p("pao", "pão", "🥖", "Compra na padaria e passa manteiga.")

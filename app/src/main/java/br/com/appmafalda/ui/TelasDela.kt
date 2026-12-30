@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -112,6 +113,29 @@ fun TelaCaminho(app: EstadoDoApp, dados: Dados) = Fundo {
     }
 }
 
+// ---------------------------------------------------------------- jogos
+
+@Composable
+fun TelaJogos(app: EstadoDoApp) = Fundo {
+    Column(Modifier.fillMaxSize()) {
+        Topo("Jogos", { app.ir(Tela.Inicio) })
+        Row(Modifier.fillMaxSize().padding(start = 32.dp, end = 32.dp, top = 8.dp, bottom = 32.dp), Arrangement.spacedBy(28.dp)) {
+            Jogo("Caça-palavras", "Achar a palavra e falar", "ui_busca", Modifier.weight(1f)) { app.ir(Tela.Caca) }
+            Jogo("Quem faz o quê?", "Montar a frase e falar", "fazendeira", Modifier.weight(1f)) { app.quemFaz() }
+        }
+    }
+}
+
+@Composable
+private fun Jogo(titulo: String, explicacao: String, figura: String, modifier: Modifier, abrir: () -> Unit) =
+    Cartao(modifier.fillMaxHeight(), onClick = abrir) {
+        Column(Modifier.padding(24.dp), Arrangement.spacedBy(16.dp), Alignment.CenterHorizontally) {
+            FiguraView(Figura.Desenho(figura), Modifier.size(270.dp))
+            TextoQueCabe(titulo, tamanho = Tamanho.Palavra)
+            Texto(explicacao, cor = Cores.TextoSuave)
+        }
+    }
+
 // ---------------------------------------------------------------- caça-palavras
 
 @Composable
@@ -119,7 +143,7 @@ fun TelaCaca(app: EstadoDoApp, dados: Dados) = Fundo {
     val temas = remember(dados) { app.temasDeCaca(dados) }
     val nivel = dados.ajustes.nivelDoCaca
     Column(Modifier.fillMaxSize()) {
-        Topo("Caça-palavras", { app.ir(Tela.Inicio) })
+        Topo("Caça-palavras", { app.ir(Tela.Jogos) })
         LazyVerticalGrid(
             GridCells.Fixed(4), Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 32.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(20.dp), verticalArrangement = Arrangement.spacedBy(20.dp),

@@ -68,6 +68,8 @@ sealed interface Exercicio {
         val opcoes: List<Opcao>,
         val certa: Int,
         val falaCerta: List<Fala>,
+        /** Depois do acerto, a frase inteira e certa toma o lugar da pergunta, para ler e falar. */
+        val textoCerto: String? = null,
     ) : Exercicio
 
     /** Falar o nome da figura, com três níveis de ajuda. */
@@ -122,6 +124,16 @@ sealed interface Exercicio {
     /** Achar no quadro de letras as palavras das figuras ou das frases. Não conta como acerto de fala. */
     data class Cacar(override val chave: String, val palavras: List<PalavraEscondida>, val grade: Grade) : Exercicio
 
+    /**
+     * "Quem planta? Planta o quê?" Montar a frase em volta do verbo. Há mais de uma resposta certa:
+     * o que se treina é ligar quem faz, a ação e a coisa, e não adivinhar um gabarito.
+     */
+    data class QuemFaz(override val chave: String, val forma: String, val pergunta: String, val quem: List<Candidato>) : Exercicio {
+        /** Quem não combina com o verbo vem sem [oQue]. */
+        data class Candidato(val peca: Peca, val oQue: List<Coisa>) { val serve get() = oQue.isNotEmpty() }
+        data class Coisa(val peca: Peca, val serve: Boolean)
+    }
+
     /** Ouvir e repetir uma frase inteira. */
     data class Repetir(override val chave: String, val texto: String, val figura: Figura?) : Exercicio
 }
@@ -143,6 +155,32 @@ data class Frase(
 
 @Serializable
 data class Conversa(val id: String, val pergunta: String, val resposta: String, val erradas: List<String>)
+
+/** Alguém ou alguma coisa que entra na frase: o texto como aparece nela e a figura. */
+data class Peca(val texto: String, val figura: Figura)
+
+/** Quem faz e o que essa pessoa ou esse bicho pode fazer com o verbo. */
+data class Ator(val quem: Peca, val oQue: List<Peca>)
+
+/** Uma frase completa, com a pergunta que a estica ("Onde?" "na roça"). */
+data class Cena(val quem: Peca, val oQue: Peca, val pergunta: String, val complemento: String, val erradas: List<String>)
+
+data class Verbo(
+    val id: String,
+    /** Como aparece na frase: "planta". */
+    val forma: String,
+    val atores: List<Ator>,
+    /** O que se pode dizer de qualquer pessoa da família. */
+    val gente: List<Peca>,
+    val naoQuem: List<Peca>,
+    val naoOQue: List<Peca>,
+    val cenas: List<Cena>,
+) {
+    val chave: String get() = "v:$id"
+    fun frase(quem: Peca, oQue: Peca) = "${quem.texto} $forma ${oQue.texto}"
+    fun frase(c: Cena) = "${frase(c.quem, c.oQue)} ${c.complemento}"
+}
+
 data class Ditado(val id: String, val comeco: String, val fim: String, val erradas: List<String>)
 data class Sequencia(val id: String, val titulo: String, val itens: List<String>)
 
@@ -155,6 +193,7 @@ sealed interface Conteudo {
     data class Conversas(val conversas: List<Conversa>) : Conteudo
     data class Ditados(val ditados: List<Ditado>) : Conteudo
     data object Familia : Conteudo
+    data class Verbos(val verbos: List<Verbo>) : Conteudo
     /** Caça-palavras: no fim, fala o que achou (o nome da figura ou a frase inteira). */
     data class Caca(val itens: List<Item>, val frases: List<Frase>, val nivel: NivelDeCaca) : Conteudo
     /** Treino montado na hora com o que já está na época de relembrar. */

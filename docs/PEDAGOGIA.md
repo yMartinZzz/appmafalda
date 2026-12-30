@@ -11,6 +11,8 @@ As fontes foram consultadas por busca e resumos, não por revisão sistemática.
 | Aceitar outra ordem certa ("Por favor, me ajuda") e chamar o modelo de "Pode falar assim" | Há mais de um jeito certo de dizer; recusar um deles ensinaria errado. |
 | Caça-palavras que termina em fala | Passatempo sozinho não é terapia: no Big CACTUS, livros com caça-palavras e sudoku foram um grupo de comparação. Em seis meses, a evocação das palavras treinadas subiu 16,4 pontos percentuais com o treino no computador, 2,4 com os passatempos e 1,1 com o cuidado usual. [1] [7] Por isso o quadro usa as palavras das frases dela, a pista é uma figura ou uma frase com lacuna (lembrar antes de procurar) e, no fim, ela fala três delas. Achar no quadro não conta como acerto; só a fala conta. |
 | No caça-palavras, voltar à frase inteira | No mesmo estudo, mais tempo praticando as palavras em frases úteis se associou a melhor evocação. [8] |
+| "Quem faz o quê?" em volta de um verbo | Segue os passos descritos para a VNeST: achar pares de quem faz e o quê, ler a frase em voz alta, esticá-la com perguntas (onde, quando, com o quê), julgar se frases fazem sentido e, no fim, dizer sem as opções à vista. [11] [15] Há mais de uma resposta certa, e entra alguém da família com foto, porque a técnica usa pares pessoais. |
+| O que muda em relação à VNeST | Na terapia, a pessoa busca as respostas na memória e o fonoaudiólogo dá as pistas; aqui ela escolhe entre figuras e só no fim fala sem elas. Também não pedimos para lembrar qual era o verbo. O jogo é um reforço, não a terapia. |
 | Marcar tocando na primeira e na última letra, ou arrastando; uma casa de tolerância; nada de trás para a frente | Decisão nossa: a mão pode estar fraca ou trêmula, e ler ao contrário não ajuda a reaprender a ler. |
 | Orações e versos em "Falar junto" | Fala automática, sabida de cor, costuma estar mais preservada que a fala espontânea. Conhecimento geral da área, sem fonte conferida aqui: vale confirmar com o fonoaudiólogo. |
 | Botão "Me ajuda" em três degraus: significado, começo da palavra, palavra inteira | Hierarquia de pistas, técnica usual para dificuldade de encontrar palavras. [2] |
@@ -30,7 +32,7 @@ A diretriz americana de 2026 recomenda terapia com fonoaudiólogo, por vários c
 |---|---|---|---|
 | Nomear com pistas | Dizer o nome da figura, com ajuda crescente | Boa para as palavras treinadas; pouco efeito nas outras [1] [2] | Sim |
 | Treino de roteiro (*script training*) | Ensaiar em voz alta uma conversa que a pessoa vai ter de verdade | Melhora o roteiro treinado; estudos pequenos [10] | Em parte: frases e conversas curtas |
-| Verbo no centro (VNeST) | "Quem faz? O quê?" em volta de um verbo: *o fazendeiro planta milho* | Entre os treinos de frase, o que mais se estendeu a frases novas; estudos pequenos [11] | Ainda não |
+| Verbo no centro (VNeST) | "Quem faz? O quê?" em volta de um verbo: *o fazendeiro planta milho* | Entre os treinos de frase, o que mais se estendeu a frases novas; estudos pequenos [11] | Sim: "Quem faz o quê?" |
 | Características da palavra (SFA) | Para que serve, onde fica, com o que parece | Revisão de 21 estudos, 55 pessoas: ajuda nas palavras treinadas [12] | Em parte: a pista de significado |
 | Copiar e lembrar (CART) | Montar, copiar e depois escrever a palavra de memória | Melhora escrita e, em alguns estudos, a fala; estudos pequenos [13] | Em parte: montar sílabas |
 | Melodia e canto (MIT) | Cantar frases e ir tirando a melodia | Metanálise favorável em repetição e comunicação, com poucos ensaios e resultados variados [14] | Em parte: falar junto |
@@ -56,3 +58,4 @@ Apps que serviram de referência: Duolingo (caminho e recompensa), Tactus Langua
 12. [Revisão sistemática da SFA](https://pubs.asha.org/doi/10.1044/2018_JSLHR-L-16-0330)
 13. [CART no papel e no celular](https://pmc.ncbi.nlm.nih.gov/articles/PMC3929384)
 14. [Metanálise da terapia de entonação melódica](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC8371046/)
+15. [Tutorial do protocolo da VNeST](https://www.researchgate.net/publication/286209389_Tutorial_for_Verb_Network_Strengthening_Treatment_VNeST_Detailed_Description_of_the_Treatment_Protocol_with_Corresponding_Theoretical_Rationale) e [passo a passo para fonoaudiólogos](https://tactustherapy.com/vnest-verb-network-strengthening-app/)

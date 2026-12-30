@@ -5,6 +5,7 @@ import br.com.appmafalda.conteudo.FrasesDaFamilia
 import br.com.appmafalda.conteudo.Letras
 import br.com.appmafalda.conteudo.Quadro
 import br.com.appmafalda.conteudo.Trilha
+import br.com.appmafalda.conteudo.Verbos
 import br.com.appmafalda.conteudo.Vocabulario
 import br.com.appmafalda.dominio.Conteudo
 import br.com.appmafalda.dominio.Figura
@@ -28,7 +29,8 @@ class ConteudoTest {
     fun `toda figura citada existe`() {
         val citadas = Vocabulario.todos.map { (it.figura as Figura.Desenho).nome } +
             trilha.modulos.map { it.figura } + trilha.licoes.map { it.figura } + frases.map { it.figura } +
-            Quadro.paginas.flatMap { p -> p.recados.map { it.figura } } + Quadro.sim.figura + Quadro.nao.figura
+            Quadro.paginas.flatMap { p -> p.recados.map { it.figura } } + Quadro.sim.figura + Quadro.nao.figura +
+            Verbos.todos.flatMap { v -> v.atores.flatMap { it.oQue + it.quem } + v.gente + v.naoQuem + v.naoOQue }.map { (it.figura as Figura.Desenho).nome }
         assertEquals(emptySet<String>(), citadas.toSet() - figuras)
     }
 
@@ -110,6 +112,29 @@ class ConteudoTest {
     }
 
     @Test
+    fun `verbos bem formados`() {
+        val artigo = Regex("^(o|a|os|as) ")
+        assertEquals(Verbos.todos.size, Verbos.todos.map { it.id }.toSet().size)
+        Verbos.todos.forEach { v ->
+            val quem = v.atores.map { it.quem.texto }
+            val coisas = (v.atores.flatMap { it.oQue } + v.gente).map { it.texto }.toSet()
+            val naoQuem = v.naoQuem.map { it.texto }
+            val naoOQue = v.naoOQue.map { it.texto }
+            assertTrue(v.id, quem.toSet().size >= 4 && naoQuem.toSet().size >= 3 && naoOQue.toSet().size >= 3)
+            assertEquals(v.id, emptySet<String>(), quem.toSet() intersect naoQuem.toSet())
+            assertEquals(v.id, emptySet<String>(), coisas intersect naoOQue.toSet())
+            // Se só as respostas certas tivessem artigo, daria para acertar sem entender.
+            assertEquals("${v.id}: artigo", 1, (coisas + naoOQue).map { artigo.containsMatchIn(it) }.toSet().size)
+            (quem + naoQuem).forEach { assertTrue(it, it.startsWith("O ") || it.startsWith("A ")) }
+            assertTrue(v.id, v.cenas.size >= 2)
+            v.cenas.forEach { c ->
+                assertEquals(v.frase(c), 2, (c.erradas.toSet() - c.complemento).size)
+                assertTrue(v.frase(c), c.pergunta in setOf("Onde?", "Quando?", "Com o quê?") && (c.pergunta != "Com o quê?" || c.complemento.startsWith("com ")))
+            }
+        }
+    }
+
+    @Test
     fun `frases da familia entram depois do modulo pedido`() {
         val extras = FrasesDaFamilia.ler(
             """{"modulos":[{"id":"x","titulo":"X","figura":"sol","depoisDe":"gente","licoes":[
@@ -117,7 +142,7 @@ class ConteudoTest {
                {"titulo":"B","figura":"sol","falarJunto":["um","dois","três","quatro"]}]}]}""",
         )
         val t = Trilha(extras)
-        assertEquals(listOf("dia", "gente", "x"), t.modulos.take(3).map { it.id })
+        assertEquals(listOf("dia", "quemfaz", "gente", "x"), t.modulos.take(4).map { it.id })
         assertEquals("Eu gosto de sol", t.textoDe("f:f"))
         assertEquals("B", t.tituloDe("x-2"))
         assertEquals("Vogais", t.tituloDe("vogais-1"))

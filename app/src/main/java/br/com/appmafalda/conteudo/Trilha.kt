@@ -4,6 +4,7 @@ import br.com.appmafalda.dominio.Categoria
 import br.com.appmafalda.dominio.Conteudo
 import br.com.appmafalda.dominio.Conversa
 import br.com.appmafalda.dominio.Ditado
+import br.com.appmafalda.dominio.Figura
 import br.com.appmafalda.dominio.Frase
 import br.com.appmafalda.dominio.Item
 import br.com.appmafalda.dominio.Licao
@@ -59,13 +60,14 @@ class Trilha(extras: List<Extra> = emptyList()) {
     fun textoDe(chave: String): String? = when {
         chave.startsWith("l:") -> "letra ${chave.removePrefix("l:")}"
         else -> frase(chave)?.texto ?: conversa(chave)?.resposta ?: ditado(chave)?.let { "${it.comeco} ${it.fim}" }
-            ?: Vocabulario.porChave(chave)?.texto
+            ?: Verbos.porChave(chave)?.let { "verbo ${it.forma}" } ?: Vocabulario.porChave(chave)?.texto
     }
 
     /** O histórico pode citar treinos que saíram do caminho em versões novas. */
     fun tituloDe(licao: String): String = licoes.find { it.id == licao }?.titulo ?: when {
         licao == "relembrar" -> "Relembrar"
         licao.startsWith("caca-") -> "Caça-palavras"
+        licao.startsWith("quemfaz-") -> "Quem faz o quê?"
         licao.startsWith("vogais") -> "Vogais"
         licao.startsWith("frases") -> "Frases"
         else -> "Outro treino"
@@ -129,6 +131,13 @@ class Trilha(extras: List<Extra> = emptyList()) {
 
         private val padrao: List<Modulo> = listOf(
             Modulo("dia", "Frases do dia a dia", "cafe", frases("dia", Frases.doDia)),
+            Modulo(
+                "quemfaz", "Quem faz o quê?", "fazendeira",
+                Verbos.todos.chunked(2).mapIndexed { i, vs ->
+                    val figura = (vs.first().cenas.first().oQue.figura as Figura.Desenho).nome
+                    Licao("quemfaz-${i + 1}", vs.joinToString(" ") { "Quem ${it.forma}?" }, figura, Conteudo.Verbos(vs))
+                },
+            ),
             Modulo("gente", "Falar com a família", "ui_coracao", frases("gente", Frases.comAFamilia)),
             Modulo(
                 "familia", "Minha família", "ui_familia",

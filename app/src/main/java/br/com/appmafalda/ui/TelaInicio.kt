@@ -88,7 +88,7 @@ fun TelaInicio(app: EstadoDoApp, dados: Dados, hora: Int = LocalTime.now().hour)
                     Atalho("Minha família", "familia", linha) { app.ir(Tela.Familia) }
                     Atalho("Minha fazenda", "fazenda", linha) { app.ir(Tela.Fazenda) }
                     Atalho("Escolher treino", "caminho", linha) { app.ir(Tela.Caminho) }
-                    Atalho("Caça-palavras", "busca", linha) { app.ir(Tela.Caca) }
+                    Atalho("Jogos", "jogos", linha) { app.ir(Tela.Jogos) }
                 }
             }
         }

@@ -9,6 +9,7 @@ import br.com.appmafalda.conteudo.Fazenda
 import br.com.appmafalda.conteudo.ItemDaFazenda
 import br.com.appmafalda.conteudo.TemaDeCaca
 import br.com.appmafalda.conteudo.Trilha
+import br.com.appmafalda.conteudo.Verbos
 import br.com.appmafalda.dados.Dados
 import br.com.appmafalda.dados.Repositorio
 import br.com.appmafalda.dados.Sessao
@@ -27,6 +28,7 @@ import kotlin.random.Random
 sealed interface Tela {
     data object Inicio : Tela
     data object Caminho : Tela
+    data object Jogos : Tela
     data object Caca : Tela
     data object Falar : Tela
     data object Familia : Tela
@@ -138,6 +140,15 @@ class EstadoDoApp(
 
     fun cacar(t: TemaDeCaca) =
         comecar(Licao("caca-${t.id}", "Caça-palavras", t.figura, Conteudo.Caca(t.itens, t.frases, dados.ajustes.nivelDoCaca)))
+
+    /** O próximo treino de verbos que falta; depois do último, os dois verbos mais fracos ou há mais tempo parados. */
+    fun quemFaz() = comecar(
+        trilha.licoes.firstOrNull { it.conteudo is Conteudo.Verbos && it.id !in dados.licoesFeitas } ?: run {
+            val memorias = dados.memorias
+            val fracos = Verbos.todos.sortedWith(compareBy({ memorias[it.chave]?.forca ?: 0 }, { memorias[it.chave]?.proximoDia ?: 0 }))
+            Licao("quemfaz-livre", "Quem faz o quê?", "fazendeira", Conteudo.Verbos(fracos.take(2)))
+        },
+    )
 
     fun comecar(l: Licao) {
         val exercicios = montador().montar(l.conteudo)
